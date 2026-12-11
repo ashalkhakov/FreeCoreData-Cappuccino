@@ -28,6 +28,31 @@ Three things differ by design:
   and generates the Objective-J classes.
 - **One thread.** `performBlock:` runs its block; there are no locks.
 
+## Using it
+
+Compile the model, and put the bundle among the application's resources:
+
+```sh
+Scripts/momc-for-cappuccino.sh Model.xcdatamodeld Resources/Model.momd
+```
+
+```objj
+@import <CoreData/CoreData.j>
+
+var model = [[CPManagedObjectModel alloc] initWithContentsOfURL:
+        [CPURL URLWithString:[[CPBundle mainBundle] pathForResource:@"Model.momd"]]],
+    coordinator = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model],
+    context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
+
+[coordinator addPersistentStoreWithType:CPInMemoryStoreType configuration:nil URL:nil options:nil error:nil];
+[context setPersistentStoreCoordinator:coordinator];
+```
+
+From there it is Core Data: `+[CPEntityDescription
+insertNewObjectForEntityForName:inManagedObjectContext:]`, fetch requests
+with predicates, `-save:`, undo, child contexts. The in-memory store is the
+one store so far; `docs/DESIGN.md` has what is done and what is next.
+
 ## Building and testing
 
 ```sh

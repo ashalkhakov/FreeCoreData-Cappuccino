@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSManagedObjectModel_CurrentVersionName</key>
+	<string>MomcFixture 2</string>
+	<key>NSManagedObjectModel_VersionChecksums</key>
+	<dict>
+		<key>MomcFixture</key>
+		<string>uPypWDU+cOyDpSJ7N4fXCOjE5ERoMC79MsT2uUYOmoE=</string>
+		<key>MomcFixture 2</key>
+		<string>5Dph+8QJUarsBHaDSLj7DD/eOmxNd0zIF5uVRxQaS+A=</string>
+	</dict>
+	<key>NSManagedObjectModel_VersionHashes</key>
+	<dict>
+		<key>MomcFixture</key>
+		<dict>
+			<key>Article</key>
+			<data>
+			oLi/RAriApH9rUMH4JJhunwFZ0P1lWYZdDbQayMoWtw=
+			</data>
+			<key>Author</key>
+			<data>
+			O61G/gTfhMLKwUTzWhjusUyQuF8WIuIju9Ff+VcRiA8=
+			</data>
+			<key>FeaturedArticle</key>
+			<data>
+			swlgbZx+lroXUHAA/8rnYovmmKCz+qrXe0r3v62awGo=
+			</data>
+		</dict>
+		<key>MomcFixture 2</key>
+		<dict>
+			<key>Article</key>
+			<data>
+			PdHkeyERF/z5VPb56Up3qJPgCFq6oQp6v3y6cjEJaNM=
+			</data>
+			<key>Author</key>
+			<data>
+			EWlIhehS/1jpLMVN+KRK4Ml3QM62a15dF1doJvcHhVE=
+			</data>
+			<key>FeaturedArticle</key>
+			<data>
+			fqzjg8vaUcDOxWHOYVwYF19HSUO/WQTi5P7npPkAE9s=
+			</data>
+		</dict>
+	</dict>
+</dict>
+</plist>

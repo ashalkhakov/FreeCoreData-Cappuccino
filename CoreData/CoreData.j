@@ -24,6 +24,7 @@
 @import "CPDerivedAttributeDescription.j"
 @import "CPPersistentStoreRequest.j"
 @import "CPFetchRequest.j"
+@import "CDModelUnarchiver.j"
 @import "CPManagedObjectModel.j"
 @import "CPManagedObjectID.j"
 @import "CPPersistentStore.j"

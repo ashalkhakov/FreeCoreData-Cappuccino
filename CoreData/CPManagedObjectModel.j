@@ -138,12 +138,54 @@
     return [unarchiver decodeObjectForKey:@"root"];
 }
 
-/* A compiled model is read once momc writes it for Cappuccino: see
-   docs/DESIGN.md, "Order of work". */
+/* What is at the URL, read at once: a compiled model is small and is
+   needed before anything else is. */
+var dataWithContentsOfURL = function(/* CPURL */ url)
+{
+    return [CPURLConnection sendSynchronousRequest:[CPURLRequest requestWithURL:url] returningResponse:nil];
+};
+
+/* A compiled model, as momc writes it for Cappuccino: the keyed archive
+   it writes for Core Data, as an XML property list (CDModelUnarchiver.j
+   reads it; Scripts/momc-for-cappuccino.sh makes one). */
 - (id)initWithContentsOfURL:(CPURL)url
 {
-    CPUnimplementedMethod(self, _cmd);
-    return nil;
+    var location = [url absoluteString];
+
+    /* A .momd bundle is a directory of versioned models; load the current
+       version as designated by VersionInfo.plist.  There is no asking
+       what a URL holds, so a bundle is told by its name. */
+    if ([[[url path] pathExtension] isEqualToString:@"momd"] || [location hasSuffix:@".momd/"])
+    {
+        if (![location hasSuffix:@"/"])
+            location += @"/";
+
+        var versionInfoData = dataWithContentsOfURL([CPURL URLWithString:location + @"VersionInfo.plist"]),
+            versionInfo = nil;
+
+        try
+        {
+            versionInfo = [versionInfoData plistObject];
+        }
+        catch (exception)
+        {
+        }
+
+        var currentVersionName = [versionInfo objectForKey:@"NSManagedObjectModel_CurrentVersionName"];
+
+        /* No version info: there is no listing the bundle for a model. */
+        if (currentVersionName == nil)
+            return nil;
+
+        url = [CPURL URLWithString:location + encodeURIComponent(currentVersionName) + @".mom"];
+    }
+
+    var data = dataWithContentsOfURL(url);
+
+    if (data == nil)
+        return nil;
+
+    return [CDModelUnarchiver objectWithData:data];
 }
 
 - (CPArray)entities

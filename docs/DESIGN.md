@@ -34,13 +34,16 @@
    and `Tests/CPPredicateAuditTest.j`, which asks of `CPPredicate` every
    form of predicate FreeCoreData's tests use. `CPOrderedSet` waits for
    ordered relationships.
-2. **Model** (done but for its ends). Translated, with their tests: the
-   property, attribute, relationship, fetched property and expression
-   descriptions, the fetch index and its element, the entity, the model,
-   the fetch request. A version hash is FreeCoreData's byte for byte
-   (`Tests/CDVersionDigestTest.j`). Still owed: the derived attribute
-   description, `momc`'s output for Cappuccino and its loader
-   (`-initWithContentsOfURL:` and the bundle methods raise until then).
+2. **Model** (done). Translated, with their tests: the property,
+   attribute, derived attribute, relationship, fetched property and
+   expression descriptions, the fetch index and its element, the entity,
+   the model, the fetch request. A version hash is FreeCoreData's byte
+   for byte (`Tests/CDVersionDigestTest.j`). A compiled model is read
+   (`-initWithContentsOfURL:`, `CDModelUnarchiver`): momc's bundle with
+   its property lists as XML, which `Scripts/momc-for-cappuccino.sh`
+   makes with Xcode's momc or FreeCoreData's. Still owed: `momc` writing
+   XML itself (so that no `plutil` is needed where there is none), the
+   bundle methods, and an Objective-J code generator.
 3. **Context on the in-memory store** (done): object IDs, the stores, the
    coordinator, the managed object, the context with saving, undo,
    validation, delete propagation, merging and parent contexts, the merge
@@ -165,6 +168,17 @@ each main object as it is translated.
 - **Does** fetching, saving, rollback, refresh, merging of other contexts'
   saves, undo and redo, nested saves into a parent.
 
+### CDModelUnarchiver — interfacer
+
+- **Knows** how `NSKeyedArchiver` wrote Foundation's objects (arrays,
+  dictionaries, sets, dates, URLs, UUIDs, decimal numbers, sort
+  descriptors, predicates and expressions) and which Cappuccino class
+  stands for a class of the model's.
+- **Does** the reading of a compiled model's archive into Cappuccino's
+  objects; the model's own classes decode themselves from the keys their
+  FreeCoreData classes wrote.
+- **Collaborates with** `CPKeyedUnarchiver`, whose delegate it is.
+
 ### CPOrderedSet — structurer
 
 - **Knows** its members in order, each once: the value of an ordered
@@ -201,9 +215,16 @@ each main object as it is translated.
   objects' nodes, so such an object's node stays empty in the in-memory
   store; to be fixed there, and this entry removed.
 - `-executeRequest:error:` takes fetch requests only.
-- Archives are Cappuccino's keyed archives. They carry the same keys as
-  FreeCoreData's, but a `.mom` is not read: models come from `momc`'s
-  output for Cappuccino.
+- A model archived here is a Cappuccino keyed archive with FreeCoreData's
+  keys. A compiled model is momc's keyed archive as an XML property list,
+  not the binary one: Cappuccino reads no binary property list. A bundle
+  is told by its `.momd` name and must have its `VersionInfo.plist`:
+  there is no listing a directory, nor asking what a URL holds.
+- A model is read with a synchronous request, as everything in the core
+  is synchronous.
+- Subquery, set and conditional expressions in a compiled model are not
+  read yet (`CDModelUnarchiver` knows the forms FreeCoreData's tests and
+  fixtures use).
 
 ## What is owed by Cappuccino
 
