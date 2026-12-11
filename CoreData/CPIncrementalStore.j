@@ -30,7 +30,40 @@
    - newValuesForObjectWithID:withContext:error:
    - newValueForRelationship:forObjectWithID:withContext:error:
    - obtainPermanentIDsForObjects:error:
-   See Apple's NSIncrementalStore documentation for the contract. */
+   See Apple's NSIncrementalStore documentation for the contract.
+
+   Port only.  A store that cannot answer at once - one whose rows are
+   on a server - may implement any of these, each to be answered by
+   calling the handler later, never before it returns:
+
+   - (void)prepareRequest:(CPPersistentStoreRequest)request
+              withContext:(CPManagedObjectContext)context
+        completionHandler:(Function)handler             // handler(error)
+
+     Asked before a fetch made with a CPAsynchronousFetchRequest, and
+     before a save made with -saveWithCompletionHandler:.  The store
+     does the work now - reads the rows the fetch asks for; sends what
+     the save changes, from the objects as they are at the call, which
+     may have changed by the time it is answered.  After handler(nil)
+     the context makes the request as ever: -executeRequest:... and
+     -obtainPermanentIDsForObjects:error: are then to answer at once
+     from what was prepared.  After handler(error) nothing more is asked.
+
+   - (void)prepareValuesForObjectWithID:(CPManagedObjectID)objectID
+                            withContext:(CPManagedObjectContext)context
+                      completionHandler:(Function)handler   // handler(error)
+
+   - (void)prepareValueForRelationship:(CPRelationshipDescription)relationship
+                       forObjectWithID:(CPManagedObjectID)objectID
+                           withContext:(CPManagedObjectContext)context
+                     completionHandler:(Function)handler   // handler(error)
+
+     Asked when -newValuesForObjectWithID:... or
+     -newValueForRelationship:... answered nil, which such a store does
+     for what it has not read yet (CPNull or an empty array is a
+     relationship known to be empty).  The object, or its relationship,
+     is empty until the handler is called; then the store is asked
+     again, and the object's observers are told. */
 @implementation CPIncrementalStore : CPPersistentStore
 {
     CPDictionary        _incrementalMetadata;

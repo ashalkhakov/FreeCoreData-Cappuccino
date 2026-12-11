@@ -66,7 +66,18 @@
    FreeCoreData's SQLite store has and a remote store will).
    `Tests/CDRowCacheTest.j` has such a store and a context filling its
    faults from the cache.
-5. **The asynchronous edge and the OData store.**
+5. **The asynchronous edge** (done) **and the OData store.** A store
+   that takes its time says so by implementing
+   `-prepareRequest:withContext:completionHandler:` and its two
+   companions for a row and a relationship (`CPIncrementalStore.j` has
+   the contract): it is asked to prepare, and when it has, the request is
+   made as ever and answered at once. So a `CPAsynchronousFetchRequest`
+   waits for it, `-saveWithCompletionHandler:` saves through it
+   (`CDAsynchronousSave.j`), and an object whose row it has not read is
+   empty until the row arrives (`CDAwaitedValues.j`).
+   `Tests/CDDelayedStore.j` is such a store, whose network answers when
+   a test says; `Tests/CDAsynchronousStoreTest.j` uses it. The OData
+   client is a repository of its own (ODataKit is LGPL), on this one.
 6. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
    nib2cib's attributes for them, the fetched results controller, one of
    FreeCoreData's examples as the demonstration.
@@ -198,6 +209,16 @@ each main object as it is translated.
 - **Does** fetching, saving, rollback, refresh, merging of other contexts'
   saves, undo and redo, nested saves into a parent.
 
+### CDSaveInFlight — information holder
+
+- **Knows** the changes a save gave its store to write, as they stood
+  then; which keys of those objects have been changed since; whether the
+  context was rolled back or reset meanwhile.
+- **Decides** whether an object is one the save writes.
+- **Collaborates with** the context, which tells it of every change while
+  it waits and, when the store answers, closes its books on those changes
+  and no others (`-_writeSaveInFlight:error:`).
+
 ### CDIndexedDBPersistentStore — service provider
 
 - **Knows** the database its URL names, once the class has opened and
@@ -278,6 +299,24 @@ each main object as it is translated.
   coding has no `-validateValue:forKey:error:`. A managed object answers
   NO to `+accessInstanceVariablesDirectly`.
 - `-executeRequest:error:` takes fetch requests only.
+- A context's save is in two halves (`-_coordinatorLocked_prepareSave:`,
+  what is decided before anything is written, and
+  `-_coordinatorLocked_writeSave:`), one method in FreeCoreData.
+  `-saveWithCompletionHandler:` runs the first, has the stores that take
+  their time prepare, and runs the second when they answer; what was
+  changed in the context meanwhile is put aside for it and is pending
+  after. Not kept across such a save: a deletion undone while its save
+  was waiting (the object is deleted), and the undo of what was saved
+  meanwhile is as after any save.
+- A store that takes its time answers nil for a row or a relationship it
+  has not read. The object is then a fault that reads as empty, and
+  wakes (`-awakeFromFetch`) when the row arrives; its observers are told
+  of every property then, and the context tells of it as refreshed. A
+  to-many not yet here is empty, so a delete rule applies to the members
+  that have arrived. A child context reads through its parent and is not
+  told when the parent's row arrives. `-save:`, `-executeFetchRequest:`
+  and `-existingObjectWithID:` do not wait: they are answered from what
+  the store has read, or refused by it.
 - The store kept in a file is the JSON store, and FreeCoreData's suites
   written for SQLite run on it. Like FreeCoreData's atomic stores it keeps
   an object's transient values in its node until the store is opened

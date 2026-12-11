@@ -48,3 +48,5 @@
 @import "CPManagedObjectContext.j"
 @import "CPPersistentStoreDescription.j"
 @import "CPPersistentContainer.j"
+@import "CDAsynchronousSave.j"
+@import "CDAwaitedValues.j"

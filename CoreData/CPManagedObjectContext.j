@@ -36,6 +36,8 @@
 @import "CPManagedObject.j"
 @import "CPMergePolicy.j"
 
+@class CDSaveInFlight
+
 /* The names are Apple's. */
 CPManagedObjectContextWillSaveNotification = @"NSManagingContextWillSaveChangesNotification";
 CPManagedObjectContextDidSaveNotification = @"NSManagingContextDidSaveChangesNotification";
@@ -168,6 +170,11 @@ CPMainQueueConcurrencyType = 2;
     CPMutableArray               _undoEventInserted;
     CPMutableArray               _undoEventDeleted;     /* records: object, snapshot, wasInserted */
     int                          _undoRegistrationDisabled;
+
+    /* Port only: the save a store is taking its time over, and those
+       asked for meanwhile (CDAsynchronousSave.j). */
+    CDSaveInFlight               _saveInFlight;
+    CPMutableArray               _savesWaiting;
 }
 
 - (id)init
@@ -577,6 +584,7 @@ CPMainQueueConcurrencyType = 2;
        loop turns. */
     [_undoManager removeAllActions];
     [self _clearUndoEventCapture];
+    [_saveInFlight contextDidReset];   /* port only */
 
     var invalidated = [],
         objects = [_registeredObjects allObjects];
@@ -616,6 +624,7 @@ CPMainQueueConcurrencyType = 2;
        stack. */
     [_undoManager removeAllActions];
     [self _clearUndoEventCapture];
+    [_saveInFlight contextDidRollBack];   /* port only */
 
     var objects = [_registeredObjects allObjects],
         index;
@@ -1424,10 +1433,12 @@ function CDStoreServesObjectID(store, objectID)
         result = [[CPAsynchronousFetchResult alloc] _initWithManagedObjectContext:self fetchRequest:request progress:progress],
         completion = [request completionBlock];
 
-    [self performBlock:function()
+    var run = function(prepareError)
     {
         if ([progress isCancelled])
             [result _setFinalResult:[CPArray array]];
+        else if (prepareError != nil)
+            [result _setOperationError:prepareError];
         else
         {
             var fetchError = nil,
@@ -1443,7 +1454,38 @@ function CDStoreServesObjectID(store, objectID)
 
         if (completion != nil)
             completion(result);
-    }];
+    };
+
+    /* Port only: stores that take their time (CPIncrementalStore's
+       -prepareRequest:withContext:completionHandler:) are asked first,
+       and the fetch runs, as ever, when they have what it asks for. */
+    var stores = [self _storesToPrepareForFetchRequest:fetch];
+
+    if (!stores.length)
+    {
+        [self performBlock:function()
+        {
+            run(nil);
+        }];
+
+        return result;
+    }
+
+    var waiting = stores.length,
+        failure = nil;
+
+    for (var index = 0; index < stores.length; index++)
+        [stores[index] prepareRequest:fetch withContext:self completionHandler:function(prepareError)
+        {
+            if (prepareError != nil && failure == nil)
+                failure = prepareError;
+
+            if (--waiting === 0)
+                [self performBlockAndWait:function()
+                {
+                    run(failure);
+                }];
+        }];
 
     return result;
 }
@@ -2403,6 +2445,7 @@ function CDStoreServesObjectID(store, objectID)
 
     if ([_objectIdToObject objectForKey:[object objectID]] === object)
     {
+        [_saveInFlight noteChangeOfObject:object forKey:key];   /* port only */
         [_updatedObjects addObject:object];
 
         if (![_pendingInsertedObjects containsObject:object] && ![_pendingDeletedObjects containsObject:object])
@@ -2943,6 +2986,15 @@ function CDStoreServesObjectID(store, objectID)
        store whose service refuses a stale version) fails it with the
        conflicts, CPPersistentStoreSaveConflictsError; as on Apple, the
        merge policy settles them and the save is tried again. */
+    if (_saveInFlight != nil)
+    {
+        /* Port only. */
+        if (errorp)
+            @deref(errorp) = [CPError errorWithDomain:CPCocoaErrorDomain code:CPPersistentStoreSaveError userInfo:[CPDictionary dictionaryWithObject:@"A save of this context is waiting for its store; save again from its completion handler, or with -saveWithCompletionHandler:, which waits its turn." forKey:CPLocalizedDescriptionKey]];
+
+        return NO;
+    }
+
     for (var attempts = 0; ; attempts++)
     {
         var error = nil,
@@ -3401,21 +3453,18 @@ function CDStoreServesObjectID(store, objectID)
     if (_parentContext != nil)
         return [self _saveToParent:errorp];
 
-    var errors = [],
-        errorStores = [],
-        idError = nil,
-        affectedStores = [],
-        incrementalInserted = [],
-        incrementalUpdated = [],
-        incrementalDeleted = [],
-        objects,
-        index;
+    /* Port only: in two halves, which a save that waits for its store
+       (-saveWithCompletionHandler:) runs one before and one after. */
+    if (![self _coordinatorLocked_prepareSave:errorp])
+        return NO;
 
-    var affect = function(store)
-    {
-        if (store != nil && affectedStores.indexOf(store) === -1)
-            affectedStores.push(store);
-    };
+    return [self _coordinatorLocked_writeSave:errorp];
+}
+
+/* A save's first half: what is decided before anything is written. */
+- (BOOL)_coordinatorLocked_prepareSave:(@ref)errorp
+{
+    var index;
 
     /* Apple flushes pending changes (and thus posts the objects-did-change
        notification) before the save begins. */
@@ -3443,6 +3492,28 @@ function CDStoreServesObjectID(store, objectID)
         return NO;
 
     [self _nullifyRelationshipsOfDeletedObjects];
+
+    return YES;
+}
+
+/* Its second half: the stores written, and the context's books closed. */
+- (BOOL)_coordinatorLocked_writeSave:(@ref)errorp
+{
+    var errors = [],
+        errorStores = [],
+        idError = nil,
+        affectedStores = [],
+        incrementalInserted = [],
+        incrementalUpdated = [],
+        incrementalDeleted = [],
+        objects,
+        index;
+
+    var affect = function(store)
+    {
+        if (store != nil && affectedStores.indexOf(store) === -1)
+            affectedStores.push(store);
+    };
 
     /* Snapshots for the did-save notification and -didSave callbacks, and
        the change sets destined for incremental stores, before the

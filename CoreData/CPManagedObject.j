@@ -342,6 +342,12 @@ function _valueIsEmpty(property, value)
        (registered in a root context under a permanent ID): let go of when
        it is unregistered. */
     id                     _rowCacheHold;
+
+    /* Port only: its row, or relationships of it, asked of a store that
+       takes its time and not here yet (CDAwaitedValues.j). */
+    BOOL                   _awaitsRow;
+    BOOL                   _arriving;
+    JSObject               _awaitedRelationships;
 }
 
 /* A modelled property is read and written through the model, never
@@ -620,6 +626,17 @@ function _valueIsEmpty(property, value)
     else if ((node = [rowCache rowForObjectID:[self objectID] staleness:[_context stalenessInterval]]) == nil)
     {
         node = [store newValuesForObjectWithID:[self objectID] withContext:_context error:@ref(nodeError)];
+
+        /* Port only: a store that takes its time has not got the row.  The
+           object is empty, and a fault still, until it arrives
+           (-_rowDidArrive:). */
+        if (node == nil && (_awaitsRow || [_context _awaitRowOfObject:self fromStore:store]))
+        {
+            _awaitsRow = YES;
+
+            return [CPMutableDictionary dictionary];
+        }
+
         [rowCache setRow:node forObjectID:[self objectID]];
     }
 
@@ -670,6 +687,9 @@ function _valueIsEmpty(property, value)
                     var relationshipError = nil;
 
                     value = [store newValueForRelationship:property forObjectWithID:[self objectID] withContext:_context error:@ref(relationshipError)];
+
+                    if (value == nil)
+                        [self _awaitRelationship:property fromStore:store];   /* port only */
                 }
 
                 if (value != nil && value !== [CPNull null])
@@ -749,7 +769,9 @@ function _valueIsEmpty(property, value)
     if ([store isKindOfClass:[CPIncrementalStore class]])
     {
         _committedValues = [self _committedValuesFromIncrementalStore:store];
-        [self _awakeIfFault];
+
+        if (!_awaitsRow)   /* port only: it wakes when its row arrives */
+            [self _awakeIfFault];
 
         return _committedValues;
     }
@@ -1529,7 +1551,9 @@ function _valueIsEmpty(property, value)
    pre-change value for the undo manager. */
 - (void)willChangeValueForKey:(CPString)key
 {
-    [_context _object:self willChangeValueForKey:key];
+    if (!_arriving)   /* port only: values arriving are no change of the object's */
+        [_context _object:self willChangeValueForKey:key];
+
     [super willChangeValueForKey:key];
 }
 
@@ -1539,7 +1563,9 @@ function _valueIsEmpty(property, value)
 - (void)didChangeValueForKey:(CPString)key
 {
     [super didChangeValueForKey:key];
-    [_context _object:self didChangeValueForKey:key];
+
+    if (!_arriving)
+        [_context _object:self didChangeValueForKey:key];
 }
 
 - (void)didChangeValueForKey:(CPString)key withSetMutation:(CPKeyValueSetMutationKind)mutation usingObjects:(CPSet)objects
@@ -1576,6 +1602,22 @@ function _valueIsEmpty(property, value)
         value = [store newValueForRelationship:[fault relationship] forObjectWithID:[self objectID] withContext:_context error:@ref(relationshipError)],
         committed = _committedValues;
 
+    /* Port only: not here yet, and empty until it is. */
+    if (value == nil && [self _awaitRelationship:[fault relationship] fromStore:store])
+    {
+        if (![[fault relationship] isToMany])
+        {
+            [committed removeObjectForKey:key];
+            return nil;
+        }
+
+        var none = [[fault relationship] isOrdered] ? [CPMutableArray array] : [CPMutableSet set];
+
+        [committed setObject:none forKey:key];
+
+        return none;
+    }
+
     if (value == nil || value === [CPNull null])
     {
         [committed removeObjectForKey:key];
@@ -1601,6 +1643,138 @@ function _valueIsEmpty(property, value)
     [committed setObject:relatedIDs forKey:key];
 
     return relatedIDs;
+}
+
+/* Port only.  Whether the relationship's value has been asked of a store
+   that takes its time: it is empty until then, and the store is not
+   asked again. */
+- (BOOL)_awaitRelationship:(CPRelationshipDescription)relationship fromStore:(CPIncrementalStore)store
+{
+    var key = [relationship name];
+
+    if (_awaitedRelationships != nil && _awaitedRelationships[key])
+        return YES;
+
+    if (_awaitedRelationships == nil)
+        _awaitedRelationships = {};
+
+    _awaitedRelationships[key] = true;
+
+    if ([_context _awaitRelationship:relationship ofObject:self fromStore:store])
+        return YES;
+
+    delete _awaitedRelationships[key];
+
+    return NO;
+}
+
+- (BOOL)_awaitsRow
+{
+    return !!_awaitsRow;
+}
+
+/* The row has arrived, or will not: the object is read again from the
+   store, which has it now, and those who observe it are told. */
+- (void)_rowDidArrive:(CPError)error
+{
+    if (!_awaitsRow)
+        return;
+
+    _awaitsRow = NO;
+
+    if (error != nil)
+        return;
+
+    var properties = [[[self entity] propertiesByName] allValues],
+        keys = [],
+        index;
+
+    for (index = 0; index < properties.length; index++)
+        if (![properties[index] isTransient] && [_changedValues objectForKey:[properties[index] name]] == nil)
+            keys.push([properties[index] name]);
+
+    /* Its observers are told; its context is not, of a change: the
+       object is not changed by it. */
+    _arriving = YES;
+
+    try
+    {
+        for (index = 0; index < keys.length; index++)
+            [self willChangeValueForKey:keys[index]];
+
+        [self _invalidateCommittedValues];
+
+        for (index = keys.length - 1; index >= 0; index--)
+            [self didChangeValueForKey:keys[index]];
+    }
+    finally
+    {
+        _arriving = NO;
+    }
+}
+
+/* The same of a relationship.  Members added to a to-many while it was
+   not here are added to those that came. */
+- (void)_relationshipDidArrive:(CPRelationshipDescription)relationship error:(CPError)error
+{
+    var key = [relationship name];
+
+    if (_awaitedRelationships == nil || !_awaitedRelationships[key])
+        return;
+
+    delete _awaitedRelationships[key];
+
+    if (error != nil || _committedValues == nil || _awaitsRow)
+        return;
+
+    var pending = [_changedValues objectForKey:key];
+
+    _arriving = YES;
+
+    try
+    {
+        [self willChangeValueForKey:key];
+        [self _takeArrivedRelationship:relationship];
+        [self didChangeValueForKey:key];
+    }
+    finally
+    {
+        _arriving = NO;
+    }
+}
+
+- (void)_takeArrivedRelationship:(CPRelationshipDescription)relationship
+{
+    var key = [relationship name],
+        pending = [_changedValues objectForKey:key];
+
+    if ([relationship isToMany])
+    {
+        [_committedValues setObject:[relationship _toManyFaultOfClass:[CDRelationshipFault class]] forKey:key];
+
+        if (pending != nil && pending !== [CPNull null])
+        {
+            var added = CDMembers(pending),
+                arrived = CDMembers([self _resolveRelationshipFault:[_committedValues objectForKey:key] forKey:key]),
+                merged = [relationship isOrdered] ? [CPMutableArray arrayWithArray:arrived] : [CPMutableSet setWithArray:arrived];
+
+            for (var index = 0; index < added.length; index++)
+                if (![merged containsObject:added[index]])
+                    [merged addObject:added[index]];
+
+            [_changedValues setObject:merged forKey:key];
+        }
+    }
+    else
+    {
+        var store = [[self objectID] persistentStore],
+            value = [store newValueForRelationship:relationship forObjectWithID:[self objectID] withContext:_context error:nil];
+
+        if (value != nil && value !== [CPNull null])
+            [_committedValues setObject:value forKey:key];
+        else
+            [_committedValues removeObjectForKey:key];
+    }
 }
 
 /* A to-many's members, to be changed in place by inverse maintenance:

@@ -82,8 +82,28 @@ changed is written to the database after it;
 `CDIndexedDBStoreDidFailToWriteNotification` says when that could not be
 done. A small store may also be a `CDJSONStoreType` one, added like the
 in-memory store with a URL: one JSON document in the browser's local
-storage, written whole by each save. `docs/DESIGN.md` has what is done
-and what is next.
+storage, written whole by each save.
+
+A store whose rows are on a server cannot answer at once, and a browser
+cannot wait. With such a store (`CPIncrementalStore.j` says how one is
+written) a context fetches and saves with completion handlers, and its
+objects fill in when their rows arrive:
+
+```objj
+[context executeRequest:[[CPAsynchronousFetchRequest alloc] initWithFetchRequest:request
+    completionBlock:function(result)
+    {
+        // [result finalResult], or [result operationError]
+    }] error:nil];
+
+[context saveWithCompletionHandler:function(error)
+{
+    // nil: saved.  What was changed while it waited is still to save.
+}];
+```
+
+Both work with every store, at once with those that answer at once.
+`docs/DESIGN.md` has what is done and what is next.
 
 ## Building and testing
 
