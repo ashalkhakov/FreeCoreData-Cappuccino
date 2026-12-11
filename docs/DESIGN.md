@@ -379,6 +379,14 @@ whether it is equal to another (it has a `UID` of its own, or
 cost as much as the context held, and 2500 objects inserted and related
 took 11 seconds, not half of one.
 
+The pin also carries what the OData client (`../ODataKit-Cappuccino`)
+needs: requests that copy with their own headers and have a timeout,
+predicate formats that keep a dotted key path and a collection operator
+whole, MATCHES matching the whole string, `-[CPNumber decimalValue]`,
+numeric string comparison, `-[CPURL query]`. The fixes to `CFDictionary`
+(the key `__proto__`) and `CFData` (empty data) do not reach a test run
+under Node, whose runtime package has its own copy of both files.
+
 Not in the fork yet, and worked around here until they are:
 `CPOrderedSet` (`CoreData/CPOrderedSet.j`), `CPProgress`
 (`CoreData/CPProgress.j`, what an asynchronous result has of it), key-value validation
