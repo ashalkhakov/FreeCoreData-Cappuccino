@@ -14,11 +14,10 @@
 @import "CPEntityDescription.j"
 
 @class CPFetchRequest
+@global CPStoreModelVersionHashesKey
 
-/* A store's metadata key for its model's version hashes: the persistent
-   store coordinator's, kept here until that is translated.  The value is
-   Apple's, so that metadata reads the same everywhere. */
-CPStoreModelVersionHashesKey = @"NSStoreModelVersionHashes";
+/* CPStoreModelVersionHashesKey is the coordinator's
+   (CPPersistentStoreCoordinator.j), read here only when a method runs. */
 
 /* What -[CPManagedObjectModel copy] archives the model with.  A copy keeps
    exactly the indexes the model has, as Apple's does, so an attribute does
