@@ -259,7 +259,12 @@ in a format, BETWEEN including its bounds, `==[c]`, SUBQUERY evaluating
 its predicate with the outer object, `+[CPExpression
 expressionWithFormat:]`; `-[CPData isEqual:]` by the bytes; a
 `CPKeyedArchiver` answering `-allowsKeyedCoding`. Each was checked against
-Apple's Foundation or its documentation.
+Apple's Foundation or its documentation. And a `CPSet` that does not
+compare an absent object with every member when the object's `UID` tells
+whether it is equal to another (it has a `UID` of its own, or
+`CPObject`'s `-isEqual:`): without it every insertion into a context
+cost as much as the context held, and 2500 objects inserted and related
+took 11 seconds, not half of one.
 
 Not in the fork yet, and worked around here until they are:
 `CPOrderedSet` (`CoreData/CPOrderedSet.j`), key-value validation
@@ -270,17 +275,11 @@ the fork, so a fix there needs the fork's Objective-J built too.
 
 ## Risks
 
-- **Sets.** A `CPSet` that does not find an object by its `UID` compares
-  it with every member, so adding a new member costs as much as the set is
-  large: 2500 objects inserted and related take seconds. The context's own
-  sets and the stores' are such sets. To be settled in Cappuccino (a miss
-  need not search for an object equal only to itself) or with a set of the
-  framework's own.
-
 - **Predicates.** FreeCoreData leans on `NSExpression`; `CPPredicate` has
   to be shown equal to it, and fixed in Cappuccino where it is not.
 - **Collections.** A `CPSet` looks a member up by `UID` and otherwise
-  compares with every member, so value classes need a `UID` of their value.
+  compares with every member, unless its class has a `UID` of its own or
+  `CPObject`'s `-isEqual:`: so value classes need a `UID` of their value.
 - **Numbers.** JavaScript has one number type: 64-bit integers, decimals
   and dates need rules taken from the attribute's type.
 - **Drift.** FreeCoreData moves on; one-to-one names keep its commits
