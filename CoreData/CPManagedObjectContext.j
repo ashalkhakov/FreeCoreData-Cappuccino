@@ -338,11 +338,16 @@ CPMainQueueConcurrencyType = 2;
     var receiver = self;
 
     /* asynchronous even from the context's own queue, like
-       dispatch_async */
-    setTimeout(function()
+       dispatch_async: the block waits on the run loop, which a timeout
+       turns in case no event does */
+    [[CPRunLoop mainRunLoop] performBlock:function()
     {
         [receiver _runQueuedEventBlock:block];
-        [[CPRunLoop currentRunLoop] limitDateForMode:CPDefaultRunLoopMode];
+    } argument:nil order:0 modes:[CPDefaultRunLoopMode]];
+
+    setTimeout(function()
+    {
+        [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
     }, 0);
 }
 
@@ -3491,6 +3496,19 @@ function CDStoreServesObjectID(store, objectID)
             [store addCacheNodes:[CPSet setWithObject:[store newCacheNodeForManagedObject:objects[index]]]];
 
         affect(store);
+    }
+
+    /* An inserted object a child's save brought was never changed here,
+       so it is not among the updated ones, whose values the loop below
+       writes: its node is written all the same, once every inserted
+       object has one to be related to.  (FreeCoreData leaves such a node
+       empty in an atomic store that does not fill it when making it.) */
+    for (index = 0; index < objects.length; index++)
+    {
+        var store = [_storeCoordinator _persistentStoreForObject:objects[index]];
+
+        if ([store isKindOfClass:[CPAtomicStore class]] && ![_updatedObjects containsObject:objects[index]])
+            [store updateCacheNode:[store cacheNodeForObjectID:[objects[index] objectID]] fromManagedObject:objects[index]];
     }
 
     [_insertedObjects removeAllObjects];

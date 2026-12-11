@@ -8,6 +8,8 @@
 
 @import <Foundation/Foundation.j>
 
+@import "../CoreData/CPUUID.j"
+
 /* What Objective-C's fast enumeration goes over, as an array: a
    dictionary's keys, a set's or an enumerator's objects, an array's own. */
 function CDEach(aCollection)
@@ -34,3 +36,107 @@ function CDEach(aCollection)
 
     return [aCollection allObjects];
 }
+
+/* A temporary path and a unique name, for the tests that give a store a
+   URL: nothing here is kept in a file, so nothing is ever at the path. */
+function CPTemporaryDirectory()
+{
+    return @"/tmp";
+}
+
+var CDTestProcessInfo = nil,
+    CDTestFileManager = nil,
+    CDTestUniqueCount = 0;
+
+@implementation CPProcessInfo : CPObject
+
++ (CPProcessInfo)processInfo
+{
+    if (CDTestProcessInfo == nil)
+        CDTestProcessInfo = [[CPProcessInfo alloc] init];
+
+    return CDTestProcessInfo;
+}
+
+- (CPString)globallyUniqueString
+{
+    return @"CDTest-" + (++CDTestUniqueCount) + @"-" + [[CPUUID UUID] UUIDString];
+}
+
+@end
+
+@implementation CPFileManager : CPObject
+
++ (CPFileManager)defaultManager
+{
+    if (CDTestFileManager == nil)
+        CDTestFileManager = [[CPFileManager alloc] init];
+
+    return CDTestFileManager;
+}
+
+- (BOOL)removeItemAtPath:(CPString)path error:(@ref)error
+{
+    return YES;
+}
+
+- (BOOL)removeItemAtURL:(CPURL)url error:(@ref)error
+{
+    return YES;
+}
+
+- (BOOL)fileExistsAtPath:(CPString)path
+{
+    return NO;
+}
+
+@end
+
+@implementation CPURL (CDTestFileURLs)
+
++ (CPURL)fileURLWithPath:(CPString)path
+{
+    return [CPURL URLWithString:@"file://" + path];
+}
+
+@end
+
+/* What NSNumber answers that a JavaScript number is not asked in Cappuccino. */
+@implementation CPNumber (CDTestNumberValues)
+
+- (unsigned)unsignedIntegerValue
+{
+    return self;
+}
+
++ (CPNumber)numberWithUnsignedInteger:(unsigned)aNumber
+{
+    return aNumber;
+}
+
+@end
+
+@implementation CPData (CDTestBytes)
+
++ (CPData)dataWithBytes:(CPArray)bytes length:(unsigned)length
+{
+    return [self dataWithBytes:bytes.slice(0, length)];
+}
+
+@end
+
+/* A test waits by turning the run loop: one turn does what is waiting on it. */
+@implementation CPRunLoop (CDTestTurns)
+
+- (BOOL)runMode:(CPString)aMode beforeDate:(CPDate)aDate
+{
+    [self limitDateForMode:aMode];
+    return YES;
+}
+
+- (void)runUntilDate:(CPDate)aDate
+{
+    [self limitDateForMode:CPDefaultRunLoopMode];
+}
+
+@end

@@ -75,8 +75,7 @@ function removeObjectSet(self, selector, values)
    custom accessor implemented by a CPManagedObject subclass). */
 function _CPManagedObjectIMPIsGeneratedAccessor(/* IMP */ imp)
 {
-    return imp === getValue || imp === setValue || imp === addObject ||
-           imp === removeObject || imp === addObjectSet || imp === removeObjectSet;
+    return imp != nil && imp.CDGeneratedAccessor === YES;
 }
 
 /* The entities' selector maps (_selectorPropertyMap) are plain objects
@@ -96,7 +95,16 @@ function appendMethodToList(/* Class */ aClass, /* CPString */ selectorName, /* 
         if (sel_isEqual(method_getName(methods[index]), selector))
             return selector;
 
-    class_addMethod(aClass, selector, imp, types);
+    /* A function of its own for each: in Objective-J the method is the
+       function (it carries the method's name), so one function cannot be
+       the method of two selectors. */
+    var accessor = function(anObject, aSelector, aValue)
+    {
+        return imp(anObject, aSelector, aValue);
+    };
+
+    accessor.CDGeneratedAccessor = YES;
+    class_addMethod(aClass, selector, accessor, types);
 
     return selector;
 }
@@ -109,23 +117,24 @@ function appendMethodToList(/* Class */ aClass, /* CPString */ selectorName, /* 
    joined (-_setValue:forRelationshipNamed:withSetter:selector: in
    CPManagedObject.j).  The relationship is found by name when the setter
    runs, since one class may serve the entities of several models. */
-var wrappedRelationshipSetters = [];
-
-function wrapRelationshipSetter(/* Method */ setter, /* CPString */ propertyName)
+function wrapRelationshipSetter(/* Class */ aClass, /* Method */ setter, /* CPString */ propertyName)
 {
-    if (wrappedRelationshipSetters.indexOf(setter) !== -1)
+    if (setter.CDRelationshipSetterWrapper === YES)
         return;
-
-    wrappedRelationshipSetters.push(setter);
 
     var original = method_getImplementation(setter),
         selector = method_getName(setter),
         name = [propertyName copy];
 
-    method_setImplementation(setter, function(object, _cmd, value)
+    /* Put in the setter's place: a message is sent to the function in the
+       class's table, which method_setImplementation() does not change. */
+    var wrapper = function(object, _cmd, value)
     {
         [object _setValue:value forRelationshipNamed:name withSetter:original selector:selector];
-    });
+    };
+
+    wrapper.CDRelationshipSetterWrapper = YES;
+    class_addMethod(aClass, selector, wrapper, setter.method_types);
 }
 
 /* The property-name candidates a generated accessor selector can
@@ -398,7 +407,7 @@ function indexIsOnlyOf(/* CPFetchIndexDescription */ index, /* CPPropertyDescrip
             [customSetters addObject:propertyName];
 
             if ([[propertiesByName objectForKey:propertyName] isKindOfClass:[CPRelationshipDescription class]])
-                wrapRelationshipSetter(setter, propertyName);
+                wrapRelationshipSetter(aClass, setter, propertyName);
         }
     }
 

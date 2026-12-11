@@ -43,6 +43,16 @@
     return [[self alloc] initWithArray:[anObject]];
 }
 
++ (id)orderedSetWithObjects:(id)anObject, ...
+{
+    var objects = [];
+
+    for (var index = 2; index < arguments.length && arguments[index] != nil; index++)
+        objects.push(arguments[index]);
+
+    return [[self alloc] initWithArray:objects];
+}
+
 + (id)orderedSetWithOrderedSet:(CPOrderedSet)anOrderedSet
 {
     return [[self alloc] initWithArray:[anOrderedSet array]];
@@ -134,6 +144,11 @@
 - (CPEnumerator)reverseObjectEnumerator
 {
     return [[self array] reverseObjectEnumerator];
+}
+
+- (CPOrderedSet)reversedOrderedSet
+{
+    return [CPOrderedSet orderedSetWithArray:[self array].slice().reverse()];
 }
 
 - (BOOL)isEqualToOrderedSet:(CPOrderedSet)other
