@@ -27,10 +27,17 @@ objects and the order of work; keep it current.
 
 What Cappuccino's Foundation lacks is added in `CoreData/` under
 Foundation's name (`CPUUID`) and offered to Cappuccino. A bug in Cappuccino
-is fixed there (`../Cappuccino`) and sent upstream, not worked around here.
+is not worked around here: it is fixed in the fork
+(`../Cappuccino-fork`, `github.com/ashalkhakov/cappuccino`), on a branch
+`fix/<name>` off upstream's `main`, in the commit format upstream's
+CONTRIBUTING.md asks for and with its test, checked against Apple's
+Foundation where Cocoa has the same API. The fork's `PATCHES.md` says how a
+fix is added and merged into `patched`; then `Cappuccino.pin` here is moved
+to the new commit of `patched`.
 
 ## Testing
 
 ```sh
+Scripts/use-local-foundation.sh   # once, and when Cappuccino.pin moves
 npx jake test
 ```

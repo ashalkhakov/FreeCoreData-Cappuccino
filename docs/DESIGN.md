@@ -67,15 +67,18 @@ each main object as it is translated.
 
 ## What is owed by Cappuccino
 
-Fixes this framework depends on that are not in a Cappuccino release yet.
-Until they are, `Scripts/use-local-foundation.sh` builds Foundation from
-the checkout that has them.
+Fixes to Cappuccino live in a fork, `github.com/ashalkhakov/cappuccino`:
+a branch a fix off upstream's `main`, written to be sent upstream, and
+`patched`, which is `main` with all of them merged. Its `PATCHES.md` has
+the list and the state of each. `Cappuccino.pin` here names the commit of
+`patched` this repository is tested with, and
+`Scripts/use-local-foundation.sh` builds Foundation from it. When a fix is
+in a Cappuccino release the pin and the script go.
 
-- `CPPredicate` (branch `predicate-fixes` of `../Cappuccino`, not yet sent
-  upstream): `.@count` in a format, BETWEEN including its bounds, `==[c]`,
-  SUBQUERY evaluating its predicate with the outer object,
-  `+[CPExpression expressionWithFormat:]`. Each was checked against
-  Apple's Foundation.
+What this framework needs from there today: `.@count` in a predicate
+format, BETWEEN including its bounds, `==[c]`, SUBQUERY evaluating its
+predicate with the outer object, `+[CPExpression expressionWithFormat:]`.
+Each was checked against Apple's Foundation.
 
 ## Risks
 
