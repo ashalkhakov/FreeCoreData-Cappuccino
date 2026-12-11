@@ -33,3 +33,8 @@
 @import "CPIncrementalStoreNode.j"
 @import "CPIncrementalStore.j"
 @import "CPPersistentStoreCoordinator.j"
+@import "CPOrderedSet.j"
+@import "CDObjectConstants.j"
+@import "CPMergePolicy.j"
+@import "CPManagedObject.j"
+@import "CPManagedObjectContext.j"
