@@ -27,7 +27,7 @@
 | Compact rows, weak registration | plain JavaScript objects, strong references |
 | XML store | `CDJSONPersistentStore` (`CDJSONStoreType`): an atomic store that keeps one JSON document in localStorage, or in a file under Node |
 | SQLite store | `CDIndexedDBPersistentStore` (`CDIndexedDBStoreType`), the store nobody named a type for: an atomic store read whole from the browser's IndexedDB when it is added, and written, what each save changed, after the save |
-| Persistent container, store description | translated; `-[CPPersistentStoreCoordinator addPersistentStoreWithDescription:completionHandler:]` (Apple's, not yet FreeCoreData's) adds a store that takes its time |
+| Persistent container, store description | translated; `-[CPPersistentStoreCoordinator addPersistentStoreWithDescription:completionHandler:]` adds a store as FreeCoreData's does, and a store that takes its time when it has answered |
 | SQL backends, migration, persistent history, batch requests, external data | not yet |
 
 ## Order of work

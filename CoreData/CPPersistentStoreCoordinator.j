@@ -298,6 +298,29 @@ function CDCoordinatorError(code, description)
     return YES;
 }
 
+/* As FreeCoreData's coordinator, and Apple's: the directory of a
+   description's store file is made when there is none, which
+   -addPersistentStoreWithType:... does not do.  Files are Node's; a
+   browser has none. */
+- (void)_makeDirectoryOfStoreAtURL:(CPURL)url
+{
+    var environment = (typeof globalThis !== "undefined") ? globalThis : window;
+
+    if (url == nil || ![url isFileURL] || !environment.process || !environment.process.versions
+        || !environment.process.versions.node || !environment.process.mainModule)
+        return;
+
+    try
+    {
+        environment.process.mainModule.require("fs").mkdirSync(
+            [decodeURIComponent([url path]) stringByDeletingLastPathComponent], { recursive: true });
+    }
+    catch (e)
+    {
+        /* adding the store says what is wrong */
+    }
+}
+
 /* Adds the store a description describes and tells handler(description,
    error), error nil when it was added: Apple's way to add a store that
    takes its time.  A store whose class reads what it keeps before it can
@@ -314,8 +337,11 @@ function CDCoordinatorError(code, description)
                 store = nil;
 
             if (error == nil)
+            {
+                [self _makeDirectoryOfStoreAtURL:[description URL]];
                 store = [self addPersistentStoreWithType:[description type] configuration:[description configuration]
                                                      URL:[description URL] options:options error:@ref(error)];
+            }
 
             if (handler != nil)
                 handler(description, (store == nil) ? error : nil);

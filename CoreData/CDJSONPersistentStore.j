@@ -50,7 +50,12 @@ var filePath = function(/* CPURL */ url)
     return decodeURIComponent([url path]);
 };
 
-/* The document at the URL, or nil when there is none. */
+/* What reading gives for something at the URL that is no document: a
+   store made over it would write a new document in its place. */
+CDJSONStoreUnreadable = {};
+
+/* The document at the URL, nil when there is none, or
+   CDJSONStoreUnreadable. */
 CDJSONStoreReadDocument = function(/* CPURL */ url)
 {
     var files = fileSystem(url),
@@ -62,13 +67,31 @@ CDJSONStoreReadDocument = function(/* CPURL */ url)
             text = files.existsSync(filePath(url)) ? files.readFileSync(filePath(url), "utf8") : nil;
         else
             text = window.localStorage.getItem([url absoluteString]);
-
-        return (text != nil && text.length) ? JSON.parse(text) : nil;
     }
     catch (exception)
     {
         return nil;
     }
+
+    if (text == nil || !text.length)
+        return nil;
+
+    try
+    {
+        var document = JSON.parse(text);
+
+        return (document !== null && typeof document === "object" && !Array.isArray(document)) ? document : CDJSONStoreUnreadable;
+    }
+    catch (exception)
+    {
+        return CDJSONStoreUnreadable;
+    }
+};
+
+var unreadableError = function(/* CPURL */ url)
+{
+    return [CPError errorWithDomain:CPCocoaErrorDomain code:CPPersistentStoreOpenError
+                           userInfo:@{ CPLocalizedDescriptionKey: [CPString stringWithFormat:@"What is at %@ is not a store's document", [url absoluteString]] }];
 };
 
 CDJSONStoreWriteDocument = function(/* CPURL */ url, /* Object */ document)
@@ -226,6 +249,7 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
 {
     Object _document;   /* what was read, until it is loaded */
     int    _nextReference;
+    BOOL   _unreadable;
 }
 
 /* Where the document is kept: a subclass keeps it elsewhere
@@ -254,6 +278,14 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
 {
     var document = (url != nil) ? [self _readDocumentAtURL:url] : nil;
 
+    if (document === CDJSONStoreUnreadable)
+    {
+        if (error)
+            @deref(error) = unreadableError(url);
+
+        return nil;
+    }
+
     if (document == nil)
         return nil;
 
@@ -274,6 +306,14 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
 + (BOOL)setMetadata:(CPDictionary)metadata forPersistentStoreWithURL:(CPURL)url error:(@ref)error
 {
     var document = (url != nil) ? [self _readDocumentAtURL:url] : nil;
+
+    if (document === CDJSONStoreUnreadable)
+    {
+        if (error)
+            @deref(error) = unreadableError(url);
+
+        return NO;
+    }
 
     if (document == nil)
     {
@@ -310,6 +350,13 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
         return nil;
 
     _document = ([self URL] != nil) ? [[self class] _readDocumentAtURL:[self URL]] : nil;
+
+    /* -load: says so, and nothing is written over it */
+    if (_document === CDJSONStoreUnreadable)
+    {
+        _unreadable = YES;
+        _document = nil;
+    }
     _nextReference = (_document != nil && _document.nextObjectID) ? _document.nextObjectID : 1;
 
     /* A document with no UUID of its own keeps the one the store was made
@@ -332,6 +379,14 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
 
 - (BOOL)load:(@ref)error
 {
+    if (_unreadable)
+    {
+        if (error)
+            @deref(error) = unreadableError([self URL]);
+
+        return NO;
+    }
+
     var objects = (_document != nil && _document.objects) ? _document.objects : [],
         entitiesByName = [[[self persistentStoreCoordinator] managedObjectModel] entitiesByName],
         nodes = [],

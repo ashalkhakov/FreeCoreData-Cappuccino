@@ -68,7 +68,9 @@
         _configurationName = [name copy];
         _url = [url copy];
         _options = [options copy];
-        _isReadOnly = NO;
+        /* As on Apple: a store added with CPReadOnlyPersistentStoreOption is
+           read-only. */
+        _isReadOnly = !![[options objectForKey:CPReadOnlyPersistentStoreOption] boolValue];
         _identifier = [[CPUUID UUID] UUIDString];
     }
 
@@ -128,7 +130,7 @@
 
 - (void)setReadOnly:(BOOL)value
 {
-    CPUnimplementedMethod(self, _cmd);
+    _isReadOnly = !!value;
 }
 
 - (void)setIdentifier:(CPString)value
