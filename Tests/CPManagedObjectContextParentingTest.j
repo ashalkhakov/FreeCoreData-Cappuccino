@@ -617,6 +617,18 @@ function CDPOwnerModel()
    keeps object IDs, and the root save crashed writing the inverse.) */
 - (void)testChildSaveCarriesRelationshipsToTheStore
 {
+    [self checkChildSaveCarriesRelationshipsToAStoreOfType:CDJSONStoreType];
+}
+
+/* An atomic store gets a node for each inserted object: one that came
+   from a child is filled as one inserted here is. */
+- (void)testChildSaveCarriesRelationshipsToAnInMemoryStore
+{
+    [self checkChildSaveCarriesRelationshipsToAStoreOfType:CPInMemoryStoreType];
+}
+
+- (void)checkChildSaveCarriesRelationshipsToAStoreOfType:storeType
+{
     /* A two-entity model of its own: the shared fixture has none. */
     var title = [[CPAttributeDescription alloc] init];
     [title setName:@"title"];
@@ -664,9 +676,10 @@ function CDPOwnerModel()
         [CPString stringWithFormat:@"parenting-rel-%@.sqlite",
          [[CPProcessInfo processInfo] globallyUniqueString]]];
     var err = nil;
-    [self assertNotNull:[relPsc addPersistentStoreWithType:CDJSONStoreType
+    [self assertNotNull:[relPsc addPersistentStoreWithType:storeType
                                          configuration:nil
-                                                   URL:[CPURL fileURLWithPath:relStorePath]
+                                                   URL:[storeType isEqualToString:CPInMemoryStoreType]
+                                                       ? nil : [CPURL fileURLWithPath:relStorePath]
                                                options:nil
                                                  error:@ref(err)]];
 
@@ -689,6 +702,12 @@ function CDPOwnerModel()
     [self assertTrue:[child save:@ref(err)]];
     [self assertTrue:[root save:@ref(err)]];
 
+    /* The saving context's own object reads its values back as saved. */
+    var rootFolder = [[root executeFetchRequest:
+        [CPFetchRequest fetchRequestWithEntityName:@"Folder"] error:@ref(err)] lastObject];
+    [root refreshObject:rootFolder mergeChanges:NO];
+    [self assert:@"inbox" equals:[rootFolder valueForKey:@"title"]];
+
     /* A fresh context reads it back from the store, both directions. */
     var reader = [[CPManagedObjectContext alloc]
         initWithConcurrencyType:CPMainQueueConcurrencyType];
@@ -703,6 +722,7 @@ function CDPOwnerModel()
     [self assert:1 equals:[fetchedItems count]];
 
     var fetchedItem = [fetchedItems anyObject];
+    [self assert:@"inbox" equals:[fetchedFolder valueForKey:@"title"]];
     [self assert:@"hello" equals:[fetchedItem valueForKey:@"text"]];
     [self assert:[fetchedFolder objectID] equals:[[fetchedItem valueForKey:@"folder"] objectID] message:@"the inverse survives the trip through the chain and the store"];
 

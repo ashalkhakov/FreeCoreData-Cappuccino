@@ -220,10 +220,6 @@ each main object as it is translated.
 - Validation calls `validate<Key>:error:` itself: Cappuccino's key-value
   coding has no `-validateValue:forKey:error:`. A managed object answers
   NO to `+accessInstanceVariablesDirectly`.
-- An inserted object a child's save brought is written to its atomic
-  store's node when the parent saves. FreeCoreData writes only updated
-  objects' nodes, so such an object's node stays empty in the in-memory
-  store; to be fixed there, and this entry removed.
 - `-executeRequest:error:` takes fetch requests only.
 - The store kept in a file is the JSON store, and FreeCoreData's suites
   written for SQLite run on it. Like FreeCoreData's atomic stores it keeps

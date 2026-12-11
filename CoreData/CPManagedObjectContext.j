@@ -3498,11 +3498,10 @@ function CDStoreServesObjectID(store, objectID)
         affect(store);
     }
 
-    /* An inserted object a child's save brought was never changed here,
-       so it is not among the updated ones, whose values the loop below
-       writes: its node is written all the same, once every inserted
-       object has one to be related to.  (FreeCoreData leaves such a node
-       empty in an atomic store that does not fill it when making it.) */
+    /* A new node is empty: the updated objects' loop below fills it for an
+       object inserted here, whose values made it updated too, but one that
+       came from a child's save is inserted only.  Its node is filled now,
+       once every inserted object has one to refer to. */
     for (index = 0; index < objects.length; index++)
     {
         var store = [_storeCoordinator _persistentStoreForObject:objects[index]];
