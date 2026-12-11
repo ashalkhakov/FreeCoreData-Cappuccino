@@ -1727,8 +1727,6 @@ function _valueIsEmpty(property, value)
     if (error != nil || _committedValues == nil || _awaitsRow)
         return;
 
-    var pending = [_changedValues objectForKey:key];
-
     _arriving = YES;
 
     try
