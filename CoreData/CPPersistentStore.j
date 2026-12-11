@@ -16,6 +16,7 @@
 @class CPPersistentStoreCoordinator
 @global CPStoreUUIDKey
 @global CPStoreTypeKey
+@global CPReadOnlyPersistentStoreOption
 
 @implementation CPPersistentStore : CPObject
 {
