@@ -31,8 +31,8 @@
 ## Order of work
 
 1. **Scaffold** (done): build, test runner, `CPUUID`, the test translator.
-   Still owed: `CPOrderedSet`, and an audit of `CPPredicate` against
-   FreeCoreData's predicate tests.
+   `Tests/CPPredicateAuditTest.j` asks of `CPPredicate` every form of
+   predicate FreeCoreData's tests use. Still owed: `CPOrderedSet`.
 2. **Model**: the descriptions, `momc`'s output for Cappuccino, its loader,
    the model and version-hash tests.
 3. **Context on the in-memory store**: objects, faulting, saving, undo,
@@ -64,6 +64,18 @@ each main object as it is translated.
 
 - `CPUUID` answers `UID` with its string, so that equal UUIDs are one
   member of a `CPSet`.
+
+## What is owed by Cappuccino
+
+Fixes this framework depends on that are not in a Cappuccino release yet.
+Until they are, `Scripts/use-local-foundation.sh` builds Foundation from
+the checkout that has them.
+
+- `CPPredicate` (branch `predicate-fixes` of `../Cappuccino`, not yet sent
+  upstream): `.@count` in a format, BETWEEN including its bounds, `==[c]`,
+  SUBQUERY evaluating its predicate with the outer object,
+  `+[CPExpression expressionWithFormat:]`. Each was checked against
+  Apple's Foundation.
 
 ## Risks
 

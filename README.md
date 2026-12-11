@@ -32,6 +32,7 @@ Three things differ by design:
 
 ```sh
 npm install
+Scripts/use-local-foundation.sh   # while Cappuccino's fixes are unreleased, see docs/DESIGN.md
 npx jake test      # the tests, under Node
 npx jake release   # the framework, in $CAPP_BUILD or Build/
 ```
