@@ -52,8 +52,11 @@
    coordinator, the managed object, the context with saving, undo,
    validation, delete propagation, merging and parent contexts, the merge
    policies. FreeCoreData's suites for them pass, translated by
-   `Scripts/translate-tests.sh`. Not here yet: migration, persistent
-   history, batch and asynchronous requests, a fetch read in batches.
+   `Scripts/translate-tests.sh`. An asynchronous fetch
+   (`CPAsynchronousFetchRequest`, Apple's own form of a fetch that
+   answers later) runs as a block of the context's. Not here yet:
+   migration, persistent history, batch requests, a fetch read in
+   batches.
 4. **Incremental store** (done): its interface, tested with the
    translation of `MemoryIncrementalStore`, and the coordinator's row
    cache (`CDRowCache`), which keeps the rows of a store that reads many
@@ -291,7 +294,8 @@ cost as much as the context held, and 2500 objects inserted and related
 took 11 seconds, not half of one.
 
 Not in the fork yet, and worked around here until they are:
-`CPOrderedSet` (`CoreData/CPOrderedSet.j`), key-value validation
+`CPOrderedSet` (`CoreData/CPOrderedSet.j`), `CPProgress`
+(`CoreData/CPProgress.j`, what an asynchronous result has of it), key-value validation
 (`-validateValue:forKey:error:`), and the runtime's
 `method_setImplementation()`, which changes the method's record but not
 the function a message is sent to. The runtime comes from npm, not from

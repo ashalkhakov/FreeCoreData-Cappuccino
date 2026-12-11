@@ -11,7 +11,8 @@ translate() { # <FCD file> <port file> [option]
 # kept in a file, the JSON one.
 for name in ManagedObjectContext CountAndExistingObject PersistentStoreCoordinator \
     PendingChangesFetch ManagedObjectLifecycle ManagedObjectContextParenting \
-    DerivedAttribute TransientRelationship UUIDAndOrderedRelationship; do
+    DerivedAttribute TransientRelationship UUIDAndOrderedRelationship \
+    AsynchronousFetch; do
     translate "NS${name}Tests.m" "CP${name}Test.j" --store=CDJSONStoreType
 done
 for name in ManagedObjectPredicate IncrementalStore IncrementalStoreNode \

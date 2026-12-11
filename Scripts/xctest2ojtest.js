@@ -300,6 +300,8 @@ source = source
     /* blocks are functions */
     .replace(/\^\s*(?:\w[\w\s\*]*?)?\(([^)]*)\)\s*\{/g, (all, parameters) =>
         "function(" + parameters.split(",").map(p => p.trim().split(/[\s\*]+/).pop()).filter(p => p !== "void").join(", ") + ")\n{")
+    // A block that names what it returns: ^BOOL{ ... }
+    .replace(/\^\s*(?:BOOL|id|void|NSUInteger|NSInteger|NSString \*|NSArray \*)\s*\{/g, "function() {")
     .replace(/\^\s*\{/g, "function()\n{")
     /* boxed values are the values */
     .replace(/@\(/g, "(")

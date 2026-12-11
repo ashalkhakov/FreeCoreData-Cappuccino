@@ -23,6 +23,9 @@
 @import "CPRelationshipDescription.j"
 @import "CPExpressionDescription.j"
 @import "CPFetchRequest.j"
+@import "CPProgress.j"
+@import "CPAsynchronousFetchRequest.j"
+@import "CPPersistentStoreResult.j"
 @import "CPSaveChangesRequest.j"
 @import "CPPersistentStore.j"
 @import "CPAtomicStore.j"
@@ -1404,10 +1407,54 @@ function CDStoreServesObjectID(store, objectID)
     return [self _coordinatorLocked_executeFetchRequest:fetchRequest error:error];
 }
 
-/* Requests other than fetches and saves - asynchronous fetches, batch
-   changes, history - are not here yet. */
+/* An asynchronous fetch is its own "user event" on the context's
+   queue: executeRequest: returns the result handle immediately, the
+   wrapped fetch runs through the ordinary fetch path (so entity-name
+   resolution and parent-chain forwarding apply), and the completion
+   block is called on the queue with the populated result.  Cancellation
+   (result -cancel) is checked before the fetch runs; a cancelled request
+   delivers an EMPTY finalResult with no operationError, as Apple's. */
+- (CPAsynchronousFetchResult)_executeAsynchronousFetchRequest:(CPAsynchronousFetchRequest)request error:(@ref)error
+{
+    [self _raiseIfConfinement:@selector(executeRequest:error:)];
+
+    var fetch = [[request fetchRequest] copy],   /* execution is deferred; snapshot the fetch */
+        estimate = [request estimatedResultCount],
+        progress = [CPProgress progressWithTotalUnitCount:(estimate > 0) ? estimate : 1],
+        result = [[CPAsynchronousFetchResult alloc] _initWithManagedObjectContext:self fetchRequest:request progress:progress],
+        completion = [request completionBlock];
+
+    [self performBlock:function()
+    {
+        if ([progress isCancelled])
+            [result _setFinalResult:[CPArray array]];
+        else
+        {
+            var fetchError = nil,
+                rows = [self executeFetchRequest:fetch error:@ref(fetchError)];
+
+            if (rows != nil)
+                [result _setFinalResult:rows];
+            else
+                [result _setOperationError:fetchError];
+        }
+
+        [progress setCompletedUnitCount:[progress totalUnitCount]];
+
+        if (completion != nil)
+            completion(result);
+    }];
+
+    return result;
+}
+
+/* Requests other than fetches and saves - batch changes, history - are
+   not here yet. */
 - (id)executeRequest:(CPPersistentStoreRequest)request error:(@ref)error
 {
+    if ([request isKindOfClass:[CPAsynchronousFetchRequest class]])
+        return [self _executeAsynchronousFetchRequest:request error:error];
+
     if ([request requestType] === CPFetchRequestType && [request isKindOfClass:[CPFetchRequest class]])
         return [self executeFetchRequest:request error:error];
 

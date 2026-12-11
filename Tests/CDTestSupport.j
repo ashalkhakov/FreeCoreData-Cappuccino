@@ -158,6 +158,11 @@ var CDTestProcessInfo = nil,
 /* There is one thread, and it sleeps by waiting. */
 @implementation CPThread : CPObject
 
++ (BOOL)isMainThread
+{
+    return YES;
+}
+
 + (void)sleepForTimeInterval:(CPTimeInterval)seconds
 {
     var end = Date.now() + seconds * 1000;
