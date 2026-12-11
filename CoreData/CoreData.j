@@ -21,6 +21,7 @@
 @import "CPFetchIndexElementDescription.j"
 @import "CPFetchIndexDescription.j"
 @import "CPEntityDescription.j"
+@import "CPDerivedAttributeDescription.j"
 @import "CPPersistentStoreRequest.j"
 @import "CPFetchRequest.j"
 @import "CPManagedObjectModel.j"

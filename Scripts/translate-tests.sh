@@ -15,6 +15,7 @@ for name in ManagedObjectContext CountAndExistingObject ManagedObjectPredicate \
 done
 translate NSPendingChangesFetchTests.m CPPendingChangesFetchTest.j --store=CPInMemoryStoreType
 translate NSManagedObjectLifecycleTests.m CPManagedObjectLifecycleTest.j --store=CPInMemoryStoreType
+translate NSDerivedAttributeTests.m CPDerivedAttributeTest.j --store=CPInMemoryStoreType
 translate NSTransientRelationshipTests.m CPTransientRelationshipTest.j --store=CPInMemoryStoreType
 translate NSManagedObjectContextParentingTests.m CPManagedObjectContextParentingTest.j --store=CPInMemoryStoreType
 translate NSUUIDAndOrderedRelationshipTests.m CPUUIDAndOrderedRelationshipTest.j --store=CPInMemoryStoreType

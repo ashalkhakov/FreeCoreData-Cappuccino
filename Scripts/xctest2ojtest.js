@@ -22,7 +22,7 @@ if (process.argv.length < 3)
     process.exit(2);
 }
 
-let source = fs.readFileSync(process.argv[2], "utf8");
+let source = fs.readFileSync(process.argv[2], "utf8").replace(/^[ \t]*#\s*include\s*<[^>\n]*>.*\n/gm, "");
 
 const dynamicProperties = new Set(), synthesizedProperties = new Set();
 
@@ -381,6 +381,7 @@ source = outsideStringsAndComments(source, code => code
     .replace(/\((?:CPU?Integer|u?int(?:\d+_t)?|unsigned(?: long| int)?|long(?: long)?|double|float|BOOL|CGFloat|CPTimeInterval)\)\s*(?=[\w\[(@-])/g, "")
     .replace(/^([ \t]*)\(void\)\s*/gm, "$1")
     .replace(/\bNULL\b/g, "nil")
+    .replace(/\bfabs\(/g, "Math.abs(")
     .replace(/\((?:CP|NS)\w*(?:Type|Rule|Options?|Result|Policy|Modifier|Style)\)\s*(?=[\w\[@(])/g, "")
     /* a number has no C suffix */
     .replace(/\b(\d+)(?:[uU][lL]{0,2}|[lL]{1,2}[uU]?)\b/g, "$1")
@@ -407,6 +408,9 @@ source = outsideStringsAndComments(source, code => code
 synthesizedProperties.forEach(name =>
     source = source.replace(new RegExp("(?<![\\w.\"])_" + name + "\\b", "g"), name));
 source = source.replace(/%(?:l{1,2}|z|h{1,2})([udi])/g, "%d");
+
+/* Cappuccino names a function by its selector, as Apple does: gnustep-base takes it without the colon */
+source = source.replace(/(expressionForFunction:\s*@"[A-Za-z]+)"/g, "$1:\"");
 
 /* a subscript with a string, assigned to, is setObject:forKey: */
 source = source.replace(/^([ \t]+)(\w+)\[(@"(?:[^"\\]|\\.)*"|\b(?:key|name|\w+Key|\w+Name)\b)\]\s*=(?!=)\s*([^;\n]+);/gm, "$1[$2 setObject:$4 forKey:$3];");

@@ -81,3 +81,11 @@ finish("CPManagedObjectLifecycleTest.j", [
         "ABatchedFetchRealizesABatchWhenAskedTo",
     )
 ])
+
+# A second stack over the same file, and a SQLite column.
+finish("CPDerivedAttributeTest.j", [
+    ("- (void)test" + name, None, "- (void)fileStore_test" + name) for name in (
+        "DerivedValuesPersistAndAreQueryable",
+        "SameTableCopyUsesGeneratedColumn",
+    )
+])
