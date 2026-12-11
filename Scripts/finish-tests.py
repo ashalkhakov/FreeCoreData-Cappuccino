@@ -96,3 +96,19 @@ finish("CPTransientRelationshipTest.j", [
     ("- (void)testRefreshResetsTransientValues", None,
      "- (void)fileStore_testRefreshResetsTransientValues"),
 ])
+
+# The container's store is not SQLite's: its default URL is the container's
+# name, its file is written by the first save (so the store of another
+# model has to save to be there), and there is one thread.
+finish("CPPersistentContainerTest.j", [
+    ('[self assert:@"ContainerTests.sqlite" equals:', None, '[self assert:@"ContainerTests" equals:'),
+    ("    [self assertTrue:[[CPFileManager defaultManager] fileExistsAtPath:[self storePath]]];\n", None, ""),
+    ("    for (var store of CDEach([[writer persistentStores] copy]))", None,
+     """    var writing = [[CPManagedObjectContext alloc] init];
+    [writing setPersistentStoreCoordinator:writer];
+    [CPEntityDescription insertNewObjectForEntityForName:@"Note" inManagedObjectContext:writing];
+    [self assertTrue:[writing save:nil]];
+    for (var store of CDEach([[writer persistentStores] copy]))"""),
+    ("    [self assertFalse:wasMainThread];\n", None, ""),
+])
+

@@ -25,6 +25,7 @@
 @import "CPIncrementalStore.j"
 @import "CPInMemoryPersistentStore.j"
 @import "CDJSONPersistentStore.j"
+@import "CDIndexedDBPersistentStore.j"
 
 @class CPManagedObjectContext
 @class CPManagedObject
@@ -78,6 +79,7 @@ function CDCoordinatorError(code, description)
         _storeTypes = [CPMutableDictionary new];
         [_storeTypes setObject:[CPInMemoryPersistentStore class] forKey:CPInMemoryStoreType];
         [_storeTypes setObject:[CDJSONPersistentStore class] forKey:CDJSONStoreType];
+        [_storeTypes setObject:[CDIndexedDBPersistentStore class] forKey:CDIndexedDBStoreType];
     }
 }
 
@@ -294,6 +296,55 @@ function CDCoordinatorError(code, description)
     [_rowCache forgetRowsOfStore:store];
 
     return YES;
+}
+
+/* Adds the store a description describes and tells handler(description,
+   error), error nil when it was added: Apple's way to add a store that
+   takes its time.  A store whose class reads what it keeps before it can
+   answer (+_prepareStoreAtURL:options:completionHandler:, the IndexedDB
+   store's) is added when that is done; any other at once, or with
+   shouldAddStoreAsynchronously after this event. */
+- (void)addPersistentStoreWithDescription:(CPPersistentStoreDescription)description completionHandler:(Function)handler
+{
+    var options = [CPMutableDictionary dictionaryWithDictionary:[description options]],
+        storeClass = [[[self class] registeredStoreTypes] objectForKey:[description type]],
+        add = function(/* CPError */ prepareError)
+        {
+            var error = prepareError,
+                store = nil;
+
+            if (error == nil)
+                store = [self addPersistentStoreWithType:[description type] configuration:[description configuration]
+                                                     URL:[description URL] options:options error:@ref(error)];
+
+            if (handler != nil)
+                handler(description, (store == nil) ? error : nil);
+        };
+
+    if ([description shouldMigrateStoreAutomatically])
+        [options setObject:YES forKey:CPMigratePersistentStoresAutomaticallyOption];
+
+    if ([description shouldInferMappingModelAutomatically])
+        [options setObject:YES forKey:CPInferMappingModelAutomaticallyOption];
+
+    if ([storeClass respondsToSelector:@selector(_prepareStoreAtURL:options:completionHandler:)])
+        [storeClass _prepareStoreAtURL:[description URL] options:options completionHandler:add];
+    else if ([description shouldAddStoreAsynchronously])
+    {
+        /* as a context's -performBlock: the run loop has it, and a
+           timeout turns the loop in case no event does */
+        [[CPRunLoop mainRunLoop] performBlock:function()
+        {
+            add(nil);
+        } argument:nil order:0 modes:[CPDefaultRunLoopMode]];
+
+        setTimeout(function()
+        {
+            [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
+        }, 0);
+    }
+    else
+        add(nil);
 }
 
 - (id)_rowCache

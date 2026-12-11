@@ -228,9 +228,31 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     int    _nextReference;
 }
 
+/* Where the document is kept: a subclass keeps it elsewhere
+   (CDIndexedDBPersistentStore) and is of a type of its own. */
++ (CPString)_storeType
+{
+    return CDJSONStoreType;
+}
+
++ (Object)_readDocumentAtURL:(CPURL)url
+{
+    return CDJSONStoreReadDocument(url);
+}
+
++ (BOOL)_writeDocument:(Object)document atURL:(CPURL)url
+{
+    return CDJSONStoreWriteDocument(url, document);
+}
+
++ (BOOL)_removeDocumentAtURL:(CPURL)url
+{
+    return CDJSONStoreRemoveDocument(url);
+}
+
 + (CPDictionary)metadataForPersistentStoreWithURL:(CPURL)url error:(@ref)error
 {
-    var document = (url != nil) ? CDJSONStoreReadDocument(url) : nil;
+    var document = (url != nil) ? [self _readDocumentAtURL:url] : nil;
 
     if (document == nil)
         return nil;
@@ -244,14 +266,14 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     if (document.UUID != nil)
         [result setObject:document.UUID forKey:CPStoreUUIDKey];
 
-    [result setObject:CDJSONStoreType forKey:CPStoreTypeKey];
+    [result setObject:[self _storeType] forKey:CPStoreTypeKey];
 
     return result;
 }
 
 + (BOOL)setMetadata:(CPDictionary)metadata forPersistentStoreWithURL:(CPURL)url error:(@ref)error
 {
-    var document = (url != nil) ? CDJSONStoreReadDocument(url) : nil;
+    var document = (url != nil) ? [self _readDocumentAtURL:url] : nil;
 
     if (document == nil)
     {
@@ -267,19 +289,19 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     if ([metadata objectForKey:CPStoreUUIDKey] != nil)
         document.UUID = [metadata objectForKey:CPStoreUUIDKey];
 
-    return CDJSONStoreWriteDocument(url, document);
+    return [self _writeDocument:document atURL:url];
 }
 
 /* What the coordinator destroys or replaces a store with: nothing left
    at the URL.  YES when there was nothing. */
 + (BOOL)destroyStoreAtURL:(CPURL)url options:(CPDictionary)options error:(@ref)error
 {
-    return CDJSONStoreRemoveDocument(url);
+    return [self _removeDocumentAtURL:url];
 }
 
 - (CPString)type
 {
-    return CDJSONStoreType;
+    return [[self class] _storeType];
 }
 
 - (id)initWithPersistentStoreCoordinator:(CPPersistentStoreCoordinator)coordinator configurationName:(CPString)configurationName URL:(CPURL)url options:(CPDictionary)options
@@ -287,7 +309,7 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     if ([super initWithPersistentStoreCoordinator:coordinator configurationName:configurationName URL:url options:options] == nil)
         return nil;
 
-    _document = ([self URL] != nil) ? CDJSONStoreReadDocument([self URL]) : nil;
+    _document = ([self URL] != nil) ? [[self class] _readDocumentAtURL:[self URL]] : nil;
     _nextReference = (_document != nil && _document.nextObjectID) ? _document.nextObjectID : 1;
 
     /* A document with no UUID of its own keeps the one the store was made
@@ -400,6 +422,70 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     return [[[objectID entity] name], [self referenceObjectForObjectID:objectID]];
 }
 
+/* A node as the document has it: its entity, its reference, its values. */
+- (Object)_recordOfNode:(CPAtomicStoreCacheNode)node
+{
+    var entity = [[node objectID] entity],
+        attributes = [entity attributesByName],
+        relationships = [entity relationshipsByName],
+        names = [attributes allKeys],
+        values = {},
+        each;
+
+    for (each = 0; each < names.length; each++)
+    {
+        var attribute = [attributes objectForKey:names[each]];
+
+        if ([attribute isTransient])
+            continue;
+
+        var encoded = encodeAttributeValue(attribute, [node valueForKey:names[each]]);
+
+        if (encoded !== null)
+            values[names[each]] = encoded;
+    }
+
+    names = [relationships allKeys];
+
+    for (each = 0; each < names.length; each++)
+    {
+        var relationship = [relationships objectForKey:names[each]],
+            value = [node valueForKey:names[each]];
+
+        if ([relationship isTransient] || value == nil)
+            continue;
+
+        if (![relationship isToMany])
+            values[names[each]] = [self _referenceToNode:value];
+        else
+        {
+            var members = [value isKindOfClass:[CPArray class]] ? value : [value allObjects],
+                references = [];
+
+            for (var member = 0; member < members.length; member++)
+                references.push([self _referenceToNode:members[member]]);
+
+            if (![relationship isOrdered])
+                references.sort();
+
+            values[names[each]] = references;
+        }
+    }
+
+    return { "type": [entity name], "id": [self referenceObjectForObjectID:[node objectID]], "values": values };
+}
+
+/* What the document says of the store itself. */
+- (Object)_documentHeader
+{
+    return {
+        "version": 1,
+        "UUID": [self identifier],
+        "nextObjectID": _nextReference,
+        "metadata": encodeValue([self metadata])
+    };
+}
+
 - (BOOL)save:(@ref)error
 {
     var objects = [],
@@ -419,65 +505,13 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     });
 
     for (index = 0; index < nodes.length; index++)
-    {
-        var node = nodes[index],
-            entity = [[node objectID] entity],
-            attributes = [entity attributesByName],
-            relationships = [entity relationshipsByName],
-            names = [attributes allKeys],
-            values = {},
-            each;
+        objects.push([self _recordOfNode:nodes[index]]);
 
-        for (each = 0; each < names.length; each++)
-        {
-            var attribute = [attributes objectForKey:names[each]];
+    var document = [self _documentHeader];
 
-            if ([attribute isTransient])
-                continue;
+    document.objects = objects;
 
-            var encoded = encodeAttributeValue(attribute, [node valueForKey:names[each]]);
-
-            if (encoded !== null)
-                values[names[each]] = encoded;
-        }
-
-        names = [relationships allKeys];
-
-        for (each = 0; each < names.length; each++)
-        {
-            var relationship = [relationships objectForKey:names[each]],
-                value = [node valueForKey:names[each]];
-
-            if ([relationship isTransient] || value == nil)
-                continue;
-
-            if (![relationship isToMany])
-                values[names[each]] = [self _referenceToNode:value];
-            else
-            {
-                var members = [value isKindOfClass:[CPArray class]] ? value : [value allObjects],
-                    references = [];
-
-                for (var member = 0; member < members.length; member++)
-                    references.push([self _referenceToNode:members[member]]);
-
-                if (![relationship isOrdered])
-                    references.sort();
-
-                values[names[each]] = references;
-            }
-        }
-
-        objects.push({ "type": [entity name], "id": [self referenceObjectForObjectID:[node objectID]], "values": values });
-    }
-
-    var written = CDJSONStoreWriteDocument([self URL], {
-            "version": 1,
-            "UUID": [self identifier],
-            "nextObjectID": _nextReference,
-            "metadata": encodeValue([self metadata]),
-            "objects": objects
-        });
+    var written = [[self class] _writeDocument:document atURL:[self URL]];
 
     if (!written && error)
         @deref(error) = [CPError errorWithDomain:CPCocoaErrorDomain code:CPPersistentStoreSaveError

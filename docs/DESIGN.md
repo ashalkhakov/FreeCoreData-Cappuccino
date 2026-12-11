@@ -26,7 +26,9 @@
 | Threads, locks, queues | one thread: blocks run in place, the end of an event is the run loop's |
 | Compact rows, weak registration | plain JavaScript objects, strong references |
 | XML store | `CDJSONPersistentStore` (`CDJSONStoreType`): an atomic store that keeps one JSON document in localStorage, or in a file under Node |
-| SQLite store, SQL backends, migration, persistent history, batch requests, external data | not yet |
+| SQLite store | `CDIndexedDBPersistentStore` (`CDIndexedDBStoreType`), the store nobody named a type for: an atomic store read whole from the browser's IndexedDB when it is added, and written, what each save changed, after the save |
+| Persistent container, store description | translated; `-[CPPersistentStoreCoordinator addPersistentStoreWithDescription:completionHandler:]` (Apple's, not yet FreeCoreData's) adds a store that takes its time |
+| SQL backends, migration, persistent history, batch requests, external data | not yet |
 
 ## Order of work
 
@@ -192,6 +194,33 @@ each main object as it is translated.
 - **Does** fetching, saving, rollback, refresh, merging of other contexts'
   saves, undo and redo, nested saves into a parent.
 
+### CDIndexedDBPersistentStore — service provider
+
+- **Knows** the database its URL names, once the class has opened and
+  read it, and which nodes were added, updated or removed since its last
+  save.
+- **Decides** nothing of the objects: it is the JSON store with its
+  document kept as records, one an object.
+- **Does** read the database whole before there is a store (the class's
+  `+_prepareStoreAtURL:options:completionHandler:`, which the coordinator
+  calls for a description), refuse to load without that, and on a save
+  write the changed records, delete the removed ones and write the header
+  in one transaction, telling by notification whether it reached the
+  database.
+- **Collaborates with** the coordinator, IndexedDB, the notification
+  centre.
+
+### CPPersistentContainer — coordinator
+
+- **Knows** its name, model, coordinator, view context and the
+  descriptions of its stores.
+- **Decides** where a store is that nobody placed: under its name.
+- **Does** have each described store added, and make contexts for work
+  apart from the view's.
+- **Collaborates with** the coordinator, `CPPersistentStoreDescription`
+  (an information holder: a store's type, URL, options, and whether it is
+  added later).
+
 ### CDJSONPersistentStore — service provider
 
 - **Knows** its document: the store's UUID and metadata, the next
@@ -253,6 +282,17 @@ each main object as it is translated.
   (`CDDistinctMembers`, `CPOrderedSet`'s index), where FreeCoreData
   searches an array: in JavaScript that search made every addition to an
   ordered to-many as slow as the relationship is long, squared.
+- The IndexedDB store's `-save:` answers before its changes are in the
+  database: IndexedDB answers later, and a save cannot wait. A failure
+  to write is a notification, with the store in memory then ahead of the
+  database. Added with `-addPersistentStoreWithType:...` it is refused,
+  unless its database was read before; a description adds it. Two
+  coordinators in a page on one database do not see each other's saves,
+  as with any atomic store opened twice.
+- A container's default store is the IndexedDB one where there is
+  IndexedDB (the JSON one under Node), at `coredata://stores/<name>`:
+  there are no directories and no SQLite. A model is looked for as
+  `<name>.momd` in the main bundle only.
 - An entity whose class a compiled model names `NSManagedObject` is of
   the default class, `CPManagedObject`: FreeCoreData's momc writes the
   name the model's source has, where Xcode's leaves it out.

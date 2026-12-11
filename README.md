@@ -64,9 +64,25 @@ var model = [[CPManagedObjectModel alloc] initWithContentsOfURL:
 
 From there it is Core Data: `+[CPEntityDescription
 insertNewObjectForEntityForName:inManagedObjectContext:]`, fetch requests
-with predicates, `-save:`, undo, child contexts. To keep the objects, add
-a store of `CDJSONStoreType` with a URL instead: it keeps them in the
-browser's local storage under that URL. `docs/DESIGN.md` has what is done
+with predicates, `-save:`, undo, child contexts. To keep the objects, use a store the browser
+keeps. The one for an application's data is IndexedDB's, which a
+container opens:
+
+```objj
+var container = [[CPPersistentContainer alloc] initWithName:@"Notes" managedObjectModel:model];
+
+[container loadPersistentStoresWithCompletionHandler:function(description, error)
+{
+    // the store is read: [container viewContext] fetches and saves at once
+}];
+```
+
+`-save:` answers when the objects in memory are saved, and what it
+changed is written to the database after it;
+`CDIndexedDBStoreDidFailToWriteNotification` says when that could not be
+done. A small store may also be a `CDJSONStoreType` one, added like the
+in-memory store with a URL: one JSON document in the browser's local
+storage, written whole by each save. `docs/DESIGN.md` has what is done
 and what is next.
 
 ## Building and testing

@@ -35,6 +35,7 @@
 @import "CPAtomicStore.j"
 @import "CPInMemoryPersistentStore.j"
 @import "CDJSONPersistentStore.j"
+@import "CDIndexedDBPersistentStore.j"
 @import "CPSaveChangesRequest.j"
 @import "CPIncrementalStoreNode.j"
 @import "CPIncrementalStore.j"
@@ -45,3 +46,5 @@
 @import "CPMergePolicy.j"
 @import "CPManagedObject.j"
 @import "CPManagedObjectContext.j"
+@import "CPPersistentStoreDescription.j"
+@import "CPPersistentContainer.j"
