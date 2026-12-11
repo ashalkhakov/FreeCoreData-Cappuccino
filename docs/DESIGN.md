@@ -30,11 +30,19 @@
 
 ## Order of work
 
-1. **Scaffold** (done): build, test runner, `CPUUID`, the test translator.
-   `Tests/CPPredicateAuditTest.j` asks of `CPPredicate` every form of
-   predicate FreeCoreData's tests use. Still owed: `CPOrderedSet`.
-2. **Model**: the descriptions, `momc`'s output for Cappuccino, its loader,
-   the model and version-hash tests.
+1. **Scaffold** (done): build, test runner, `CPUUID`, the test translator,
+   and `Tests/CPPredicateAuditTest.j`, which asks of `CPPredicate` every
+   form of predicate FreeCoreData's tests use. `CPOrderedSet` waits for
+   ordered relationships.
+2. **Model** (under way). Translated, with their tests: the property,
+   attribute, relationship, fetched property and expression descriptions,
+   the fetch index and its element, the entity, the model, the fetch
+   request. A version hash is FreeCoreData's byte for byte
+   (`Tests/CDVersionDigestTest.j`). Still owed: `FetchIndexTests` and
+   `NSFetchRequestTests`, the derived attribute description, `momc`'s
+   output for Cappuccino and its loader (`-initWithContentsOfURL:` and
+   the bundle methods raise until then). Tests named `later_test…` wait
+   for the coordinator and the context.
 3. **Context on the in-memory store**: objects, faulting, saving, undo,
    validation, delete propagation, parent contexts.
 4. **Incremental store**: its interface and the row cache, tested with the
@@ -60,10 +68,57 @@ each main object as it is translated.
 - **Does** make a random one.
 - **Collaborates with** nobody.
 
+### CPManagedObjectModel — structurer
+
+- **Knows** its entities by name, its configurations, its fetch request
+  templates, its version identifiers.
+- **Decides** whether it is compatible with a store's metadata (by the
+  entities' version hashes).
+- **Does** merge models, copy itself deeply (through a keyed archive).
+- **Collaborates with** CPEntityDescription.
+
+### CPEntityDescription — structurer
+
+- **Knows** its name, class name, properties (own and inherited, in the
+  order given), sub- and superentities, indexes, uniqueness constraints,
+  and whether it is in use.
+- **Decides** its version hash, whether it is a kind of another entity,
+  which property an accessor's selector stands for, whether a property is
+  indexed, which properties its class sets with a setter of its own.
+- **Does** install the generated accessors on its class, refuse changes
+  once in use, find an entity and make an object of it for a context.
+- **Collaborates with** CPPropertyDescription and its subclasses,
+  CPFetchIndexDescription, CPManagedObjectModel.
+
+### CPPropertyDescription and its subclasses — information holders
+
+- **Know** their name, entity, optionality, transience, validation
+  predicates; an attribute its type, default and transformer; a
+  relationship its destination, inverse, counts and delete rule.
+- **Decide** their version hash; a relationship whether it is to-many; an
+  attribute how a transformable value becomes data and back.
+- **Collaborate with** their entity, which they tell of a new name.
+
+### CPFetchRequest — information holder
+
+- **Knows** what to fetch: entity (or its name until a context resolves
+  it), predicate, sort descriptors, limits, result type, what to prefetch.
+- **Decides** that a dictionary request does not include pending changes.
+
 ## Differences from FreeCoreData
 
 - `CPUUID` answers `UID` with its string, so that equal UUIDs are one
   member of a `CPSet`.
+- One generated getter and one setter, where FreeCoreData has a pair for
+  every scalar type: JavaScript has one kind of value.
+- A version hash's class-name component is FreeCoreData's (`NS…`), so the
+  hash is the same on both.
+- An entity's selector map is a plain object and is changed in place:
+  there is one thread, so nothing is copied or locked.
+- A relationship's to-many placeholder is made without atomics.
+- Archives are Cappuccino's keyed archives. They carry the same keys as
+  FreeCoreData's, but a `.mom` is not read: models come from `momc`'s
+  output for Cappuccino.
 
 ## What is owed by Cappuccino
 
@@ -75,10 +130,12 @@ the list and the state of each. `Cappuccino.pin` here names the commit of
 `Scripts/use-local-foundation.sh` builds Foundation from it. When a fix is
 in a Cappuccino release the pin and the script go.
 
-What this framework needs from there today: `.@count` in a predicate
-format, BETWEEN including its bounds, `==[c]`, SUBQUERY evaluating its
-predicate with the outer object, `+[CPExpression expressionWithFormat:]`.
-Each was checked against Apple's Foundation.
+What this framework needs from there today: in `CPPredicate`, `.@count`
+in a format, BETWEEN including its bounds, `==[c]`, SUBQUERY evaluating
+its predicate with the outer object, `+[CPExpression
+expressionWithFormat:]`; `-[CPData isEqual:]` by the bytes; a
+`CPKeyedArchiver` answering `-allowsKeyedCoding`. Each was checked against
+Apple's Foundation or its documentation.
 
 ## Risks
 

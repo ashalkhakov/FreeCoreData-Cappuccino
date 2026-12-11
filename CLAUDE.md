@@ -17,6 +17,10 @@ objects and the order of work; keep it current.
 - FreeCoreData arbitrates: when a translated test is red, the translation
   is wrong, not the test. A deliberate difference is listed in
   `docs/DESIGN.md` under "Differences from FreeCoreData".
+- A test that needs a class not translated yet is kept, named
+  `later_test…`, and gets its name back when the class arrives.
+- Objective-J's `class_addMethod` replaces a method the class has; the
+  Objective-C runtime's leaves it. Check before adding.
 - Objective-J has no dot syntax. `object.name = value` sets a JavaScript
   property and says nothing; write `[object setName:value]`.
 - A `CPSet` finds a member fast only by its `UID`. A value class whose
