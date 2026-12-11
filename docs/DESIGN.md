@@ -70,6 +70,10 @@
 6. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
    nib2cib's attributes for them, the fetched results controller, one of
    FreeCoreData's examples as the demonstration.
+   `Examples/Notes` is a first application: a XIB's window, a compiled
+   model, generated classes, the IndexedDB store through a container,
+   undo. It was run in Chromium (store opened, notes added, the page
+   loaded again, the notes still there).
 7. **Continuous integration**, and the differences listed below kept
    complete.
 

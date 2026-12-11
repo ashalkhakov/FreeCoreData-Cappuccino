@@ -19,7 +19,9 @@ const CLOBBER = jake.CLEAN_AND_CLOBBER.CLOBBER;
 const framework = CAPPUCCINO.Jake.frameworktask.framework;
 const utilsFile = ObjectiveJ.utils.file;
 
-const buildDir = path.resolve(env["BUILD_PATH"] || env["CAPP_BUILD"] || "Build");
+// Not CAPP_BUILD: a framework of this name built there before (the retired
+// CoreData-Cappuccino's) would be written over.
+const buildDir = path.resolve(env["BUILD_PATH"] || "Build");
 const configuration = env["CONFIG"] || env["CONFIGURATION"] || env["c"] || "Debug";
 const productName = "CoreData";
 const buildPath = path.join(buildDir, productName + ".build");
