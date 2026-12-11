@@ -97,7 +97,7 @@
          [[CPProcessInfo processInfo] globallyUniqueString]]]];
     var err = nil;
     [self assertNotNull:[[self psc]
-        addPersistentStoreWithType:CPInMemoryStoreType
+        addPersistentStoreWithType:CDJSONStoreType
                      configuration:nil
                                URL:[CPURL fileURLWithPath:[self storePath]]
                            options:nil
@@ -195,7 +195,7 @@
     [self assertFalse:[note hasChanges]];
 }
 
-- (void)fileStore_testTransientRelationshipsAreNotPersisted
+- (void)testTransientRelationshipsAreNotPersisted
 {
     [self makeTaggedNote];
     var err = nil;
@@ -205,7 +205,7 @@
        transient wiring is not. */
     var psc2 = [[CPPersistentStoreCoordinator alloc]
         initWithManagedObjectModel:[self model]];
-    [self assertNotNull:[psc2 addPersistentStoreWithType:CPInMemoryStoreType
+    [self assertNotNull:[psc2 addPersistentStoreWithType:CDJSONStoreType
                                        configuration:nil
                                                  URL:[CPURL fileURLWithPath:[self storePath]]
                                              options:nil
@@ -288,7 +288,7 @@
     var writer = [[CPPersistentStoreCoordinator alloc]
         initWithManagedObjectModel:bare];
     var err = nil;
-    [self assertNotNull:[writer addPersistentStoreWithType:CPInMemoryStoreType
+    [self assertNotNull:[writer addPersistentStoreWithType:CDJSONStoreType
                                          configuration:nil
                                                    URL:[CPURL fileURLWithPath:barePath]
                                                options:nil
@@ -301,7 +301,7 @@
     var noMigration = [CPDictionary
         dictionaryWithObject:[CPNumber numberWithBool:NO]
                       forKey:CPMigratePersistentStoresAutomaticallyOption];
-    [self assertNotNull:[reader addPersistentStoreWithType:CPInMemoryStoreType
+    [self assertNotNull:[reader addPersistentStoreWithType:CDJSONStoreType
                                          configuration:nil
                                                    URL:[CPURL fileURLWithPath:barePath]
                                                options:noMigration

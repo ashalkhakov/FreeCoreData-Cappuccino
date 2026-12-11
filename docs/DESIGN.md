@@ -25,7 +25,7 @@
 | Fetched results controller, asynchronous fetch, derived and transformable attributes | translated, second pass |
 | Threads, locks, queues | one thread: blocks run in place, the end of an event is the run loop's |
 | Compact rows, weak registration | plain JavaScript objects, strong references |
-| XML store | an atomic store that keeps JSON in localStorage |
+| XML store | `CDJSONPersistentStore` (`CDJSONStoreType`): an atomic store that keeps one JSON document in localStorage, or in a file under Node |
 | SQLite store, SQL backends, migration, persistent history, batch requests, external data | not yet |
 
 ## Order of work
@@ -168,6 +168,16 @@ each main object as it is translated.
 - **Does** fetching, saving, rollback, refresh, merging of other contexts'
   saves, undo and redo, nested saves into a parent.
 
+### CDJSONPersistentStore — service provider
+
+- **Knows** its document: the store's UUID and metadata, the next
+  reference, and every object's values, a relationship by entity and
+  reference.
+- **Decides** how a value is written where JSON has no form for it, and
+  where the document is kept: local storage under the store's URL, or the
+  file of a file URL under Node.
+- **Does** reading it whole when added and writing it whole at a save.
+
 ### CDModelUnarchiver — interfacer
 
 - **Knows** how `NSKeyedArchiver` wrote Foundation's objects (arrays,
@@ -215,6 +225,14 @@ each main object as it is translated.
   objects' nodes, so such an object's node stays empty in the in-memory
   store; to be fixed there, and this entry removed.
 - `-executeRequest:error:` takes fetch requests only.
+- The store kept in a file is the JSON store, and FreeCoreData's suites
+  written for SQLite run on it. Like FreeCoreData's atomic stores it keeps
+  an object's transient values in its node until the store is opened
+  again.
+- A relationship's members are told apart by their keys
+  (`CDDistinctMembers`, `CPOrderedSet`'s index), where FreeCoreData
+  searches an array: in JavaScript that search made every addition to an
+  ordered to-many as slow as the relationship is long, squared.
 - A model archived here is a Cappuccino keyed archive with FreeCoreData's
   keys. A compiled model is momc's keyed archive as an XML property list,
   not the binary one: Cappuccino reads no binary property list. A bundle
@@ -251,6 +269,13 @@ the function a message is sent to. The runtime comes from npm, not from
 the fork, so a fix there needs the fork's Objective-J built too.
 
 ## Risks
+
+- **Sets.** A `CPSet` that does not find an object by its `UID` compares
+  it with every member, so adding a new member costs as much as the set is
+  large: 2500 objects inserted and related take seconds. The context's own
+  sets and the stores' are such sets. To be settled in Cappuccino (a miss
+  need not search for an object equal only to itself) or with a set of the
+  framework's own.
 
 - **Predicates.** FreeCoreData leans on `NSExpression`; `CPPredicate` has
   to be shown equal to it, and fixed in Cappuccino where it is not.

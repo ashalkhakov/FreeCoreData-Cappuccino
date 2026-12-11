@@ -122,13 +122,13 @@
         [[CPFileManager defaultManager] removeItemAtPath:[[url path] stringByAppendingString:suffix] error:nil];
 }
 
-- (void)fileStore_testMigratePersistentStoreCopiesObjectsRelationshipsAndMetadata
+- (void)testMigratePersistentStoreCopiesObjectsRelationshipsAndMetadata
 {
     var model = [self libraryModel];
     var from = [self temporarySQLiteURL], to = [self temporarySQLiteURL];
     var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
     var error = nil;
-    var store = [psc addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:from options:nil error:@ref(error)];
+    var store = [psc addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:from options:nil error:@ref(error)];
     [self assertNotNull:store];
 
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
@@ -152,7 +152,7 @@
     [self assertTrue:[context save:@ref(error)]];
     var oldUUID = [[psc metadataForPersistentStore:store] objectForKey:CPStoreUUIDKey];
 
-    var moved = [psc migratePersistentStore:store toURL:to options:nil withType:CPSQLiteStoreType error:@ref(error)];
+    var moved = [psc migratePersistentStore:store toURL:to options:nil withType:CDJSONStoreType error:@ref(error)];
     [self assertNotNull:moved];
     [self assert:1 equals:[[psc persistentStores] count]];
     [self assertTrue:[[psc persistentStores] firstObject] == moved];
@@ -160,7 +160,7 @@
 
     /* Read back from the new file alone, in a coordinator of its own. */
     var other = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
-    var reopened = [other addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:to options:nil error:@ref(error)];
+    var reopened = [other addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:to options:nil error:@ref(error)];
     [self assertNotNull:reopened];
     [self assert:oldUUID notEqual:[[other metadataForPersistentStore:reopened] objectForKey:CPStoreUUIDKey]];
     var reader = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
@@ -186,7 +186,7 @@
 
     /* The old file is left as it was. */
     var old = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
-    [self assertNotNull:[old addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:from options:nil error:@ref(error)]];
+    [self assertNotNull:[old addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:from options:nil error:@ref(error)]];
     var oldReader = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
     [oldReader setPersistentStoreCoordinator:old];
     [self assert:3 equals:[oldReader countForFetchRequest:books error:nil]];
@@ -247,13 +247,13 @@
 /* An ordered relationship keeps its order through a migration - between
    SQLite files and memory - however the songs were inserted; friends stay
    each other's. */
-- (void)fileStore_testMigratePersistentStoreKeepsOrderAndBothSides
+- (void)testMigratePersistentStoreKeepsOrderAndBothSides
 {
     var model = [self playlistModel];
 
     /* SQLite to SQLite, SQLite to memory, and memory to SQLite. */
-    for (var types of CDEach(@[ @[ CPSQLiteStoreType ], @[ CPInMemoryStoreType ],
-                              @[ CPInMemoryStoreType ] ])) {
+    for (var types of CDEach(@[ @[ CDJSONStoreType, CDJSONStoreType ], @[ CDJSONStoreType, CPInMemoryStoreType ],
+                              @[ CPInMemoryStoreType, CDJSONStoreType ] ])) {
         var source = types[0], type = types[1];
         var from = [self temporarySQLiteURL], to = [self temporarySQLiteURL];
         var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
@@ -308,13 +308,13 @@
 
 /* More songs than one batch of a migration holds, in one playlist: all of
    them arrive, in order. */
-- (void)fileStore_testMigratingALargeStoreKeepsEverythingInOrder
+- (void)testMigratingALargeStoreKeepsEverythingInOrder
 {
     var model = [self playlistModel];
     var from = [self temporarySQLiteURL], to = [self temporarySQLiteURL];
     var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
     var error = nil;
-    var store = [psc addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:from options:nil error:@ref(error)];
+    var store = [psc addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:from options:nil error:@ref(error)];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
     [context setPersistentStoreCoordinator:psc];
     var all = [CPEntityDescription insertNewObjectForEntityForName:@"Playlist" inManagedObjectContext:context];
@@ -329,10 +329,10 @@
     }
     [self assertTrue:[context save:@ref(error)]];
 
-    [self assertNotNull:[psc migratePersistentStore:store toURL:to options:nil withType:CPSQLiteStoreType error:@ref(error)]];
+    [self assertNotNull:[psc migratePersistentStore:store toURL:to options:nil withType:CDJSONStoreType error:@ref(error)]];
 
     var other = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
-    [self assertNotNull:[other addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:to options:nil error:@ref(error)]];
+    [self assertNotNull:[other addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:to options:nil error:@ref(error)]];
     var reader = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
     [reader setPersistentStoreCoordinator:other];
     [self assert:2500 equals:[reader countForFetchRequest:[CPFetchRequest fetchRequestWithEntityName:@"Song"] error:nil]];
@@ -367,7 +367,7 @@
 {
     var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self thingModelStrict:NO]];
     var error = nil;
-    [self assertNotNull:[psc addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:url options:nil error:@ref(error)]];
+    [self assertNotNull:[psc addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:@ref(error)]];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
     [context setPersistentStoreCoordinator:psc];
     for (var name of CDEach(names))
@@ -380,7 +380,7 @@
 {
     var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self thingModelStrict:NO]];
     var error = nil;
-    [self assertNotNull:[psc addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:url options:nil error:@ref(error)]];
+    [self assertNotNull:[psc addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:@ref(error)]];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
     [context setPersistentStoreCoordinator:psc];
     var fetch = [CPFetchRequest fetchRequestWithEntityName:@"Thing"];
@@ -393,7 +393,7 @@
 /* A migration that cannot save the copies fails, and the old store stays
    in the coordinator; a store that was there already is left as it was,
    and a new one holds nothing. */
-- (void)fileStore_testAFailedMigrationChangesNothing
+- (void)testAFailedMigrationChangesNothing
 {
     for (var targetExisted of CDEach(@[ NO, YES ])) {
         var from = [self temporarySQLiteURL], to = [self temporarySQLiteURL];
@@ -403,11 +403,11 @@
 
         var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self thingModelStrict:YES]];
         var error = nil;
-        var store = [psc addPersistentStoreWithType:CPSQLiteStoreType configuration:nil URL:from options:nil error:@ref(error)];
+        var store = [psc addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:from options:nil error:@ref(error)];
         [self assertNotNull:store];
 
         error = nil;
-        [self assertNull:[psc migratePersistentStore:store toURL:to options:nil withType:CPSQLiteStoreType error:@ref(error)]];
+        [self assertNull:[psc migratePersistentStore:store toURL:to options:nil withType:CDJSONStoreType error:@ref(error)]];
         [self assertNotNull:error];
         [self assert:@[ store ] equals:[psc persistentStores] message:@"the old store is still the coordinator's"];
         [psc removePersistentStore:store error:nil];

@@ -7,17 +7,17 @@ FCD=${1:-../../gnustep-coredata}/Tests
 translate() { # <FCD file> <port file> [option]
     node ../Scripts/xctest2ojtest.js "$FCD/$1" $3 > "$2.new" && mv "$2.new" "$2" || { rm -f "$2.new"; echo "not translated: $1" >&2; }
 }
-for name in ManagedObjectContext CountAndExistingObject ManagedObjectPredicate \
-    PersistentStoreCoordinator IncrementalStore IncrementalStoreNode \
+# The suites FreeCoreData runs on its SQLite store run here on the store
+# kept in a file, the JSON one.
+for name in ManagedObjectContext CountAndExistingObject PersistentStoreCoordinator \
+    PendingChangesFetch ManagedObjectLifecycle ManagedObjectContextParenting \
+    DerivedAttribute TransientRelationship UUIDAndOrderedRelationship; do
+    translate "NS${name}Tests.m" "CP${name}Test.j" --store=CDJSONStoreType
+done
+for name in ManagedObjectPredicate IncrementalStore IncrementalStoreNode \
     PersistentStoreCoordinatorTypeMismatch ManagedObjectValidation MergePolicy \
     ManagedObjectContextUndo; do
     translate "NS${name}Tests.m" "CP${name}Test.j"
 done
-translate NSPendingChangesFetchTests.m CPPendingChangesFetchTest.j --store=CPInMemoryStoreType
-translate NSManagedObjectLifecycleTests.m CPManagedObjectLifecycleTest.j --store=CPInMemoryStoreType
-translate NSDerivedAttributeTests.m CPDerivedAttributeTest.j --store=CPInMemoryStoreType
-translate NSTransientRelationshipTests.m CPTransientRelationshipTest.j --store=CPInMemoryStoreType
-translate NSManagedObjectContextParentingTests.m CPManagedObjectContextParentingTest.j --store=CPInMemoryStoreType
-translate NSUUIDAndOrderedRelationshipTests.m CPUUIDAndOrderedRelationshipTest.j --store=CPInMemoryStoreType
 translate MemoryIncrementalStore.m MemoryIncrementalStore.j
 python3 ../Scripts/finish-tests.py

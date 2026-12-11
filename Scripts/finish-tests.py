@@ -51,17 +51,6 @@ finish("CPIncrementalStoreTest.j", [
      "- (void)foundation_testDataReferenceObjectURIUsesDescription"),
 ])
 
-# Written for a store kept in a file: a second stack over the same file, and
-# a refresh that reads the file again.  FreeCoreData's in-memory store keeps
-# an object's transient values in its cache node, so they wait for a file
-# store as the tests that name one do.
-finish("CPTransientRelationshipTest.j", [
-    ("- (void)testTransientRelationshipsAreNotPersisted", None,
-     "- (void)fileStore_testTransientRelationshipsAreNotPersisted"),
-    ("- (void)testRefreshResetsTransientValues", None,
-     "- (void)fileStore_testRefreshResetsTransientValues"),
-])
-
 # Cappuccino names the aggregate functions with their colon, as Apple does
 # (the file adds it on Apple only: gnustep-base takes them without).
 finish("CPPendingChangesFetchTest.j", [
@@ -82,10 +71,28 @@ finish("CPManagedObjectLifecycleTest.j", [
     )
 ])
 
-# A second stack over the same file, and a SQLite column.
+# About a SQLite column.
 finish("CPDerivedAttributeTest.j", [
-    ("- (void)test" + name, None, "- (void)fileStore_test" + name) for name in (
-        "DerivedValuesPersistAndAreQueryable",
-        "SameTableCopyUsesGeneratedColumn",
+    ("- (void)testSameTableCopyUsesGeneratedColumn", None,
+     "- (void)fileStore_testSameTableCopyUsesGeneratedColumn"),
+])
+
+# About objects a context lets go of: here a context holds its objects.
+finish("CPManagedObjectContextTest.j", [
+    ("- (void)test" + name, None, "- (void)later_test" + name) for name in (
+        "AnUnchangedObjectLetGoIsNoLongerRegistered",
+        "AnObjectLetGoIsReadAgain",
+        "AContextRetainingItsObjectsKeepsThemRegistered",
+        "ItsRetainPolicyCannotChangeWhileObjectsAreRegistered",
+        "WhatASaveDeletedOrInsertedIsNotKept",
+        "AnObjectARollbackRevertedIsLetGo",
     )
+])
+
+# A refresh reads the store's node, where FreeCoreData's atomic stores keep
+# an object's transient values (the save's conflict check compares with it):
+# only a SQL store's row is without them.
+finish("CPTransientRelationshipTest.j", [
+    ("- (void)testRefreshResetsTransientValues", None,
+     "- (void)fileStore_testRefreshResetsTransientValues"),
 ])

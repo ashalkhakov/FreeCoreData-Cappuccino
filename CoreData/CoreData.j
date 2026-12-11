@@ -31,6 +31,7 @@
 @import "CPAtomicStoreCacheNode.j"
 @import "CPAtomicStore.j"
 @import "CPInMemoryPersistentStore.j"
+@import "CDJSONPersistentStore.j"
 @import "CPSaveChangesRequest.j"
 @import "CPIncrementalStoreNode.j"
 @import "CPIncrementalStore.j"

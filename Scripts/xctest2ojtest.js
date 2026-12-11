@@ -400,8 +400,8 @@ source = outsideStringsAndComments(source, code => code
     /* "function" is JavaScript's word */
     .replace(/\bfunction\b(?!\s*\(|\s+\w+\s*\()/g, "aFunction")
     /* the stores the port has are named in a list of store types */
-    .replace(/,\s*CP(?:SQLite|XML)StoreType\b(?!"\s*:)/g, "")
-    .replace(/(?<!:\s*)\bCP(?:SQLite|XML)StoreType\s*,\s*/g, "")
+    .replace(/,\s*CP(?:SQLite|XML)StoreType\b(?!"\s*:)/g, all => storeOption && /SQLite/.test(all) ? all : "")
+    .replace(/(?<!:\s*)\bCP(?:SQLite|XML)StoreType\s*,\s*/g, all => storeOption && /SQLite/.test(all) ? all : "")
     .replace(/\bCPSQLiteStoreType\b/g, storeOption || "CPSQLiteStoreType"));
 
 /* a property's variable has the property's name, and a number is %d */

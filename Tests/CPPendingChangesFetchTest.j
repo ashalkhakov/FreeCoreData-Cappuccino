@@ -104,7 +104,7 @@
    in the header comment, leaving the context dirty. */
 - (void)buildDirtyFixture
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
 
     [self setAlpha:[self insertEmployeeNamed:@"alpha" salary:22
                                  inContext:[self ctx]]];
@@ -278,7 +278,7 @@
 {
     /* With no propertiesToFetch, dictionary rows carry every attribute
        of the entity (relationships never appear). */
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
     var employee = [self insertEmployeeNamed:@"alice"
                                                    salary:9
                                                 inContext:[self ctx]];
@@ -331,7 +331,7 @@
 
 - (void)testDistinctDictionaryRows
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
     [self insertEmployeeNamed:@"dup" salary:1 inContext:[self ctx]];
     [self insertEmployeeNamed:@"dup" salary:2 inContext:[self ctx]];
 
@@ -358,7 +358,7 @@
 {
     /* With nothing pending the window is exact on both platforms: the
        store applies the sort, offset and limit itself. */
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
     [self insertEmployeeNamed:@"a" salary:5 inContext:[self ctx]];
     [self insertEmployeeNamed:@"b" salary:21 inContext:[self ctx]];
     [self insertEmployeeNamed:@"c" salary:30 inContext:[self ctx]];
@@ -544,7 +544,7 @@ function inheritancePendingModel()
 
 - (void)testPendingSubentityInsertHonorsIncludesSubentities
 {
-    [self checkSubentityOverlayWithStoreType:CPInMemoryStoreType];
+    [self checkSubentityOverlayWithStoreType:CDJSONStoreType];
 }
 
 - (void)testPendingSubentityInsertHonorsIncludesSubentitiesOnAtomicStore
@@ -559,7 +559,7 @@ function inheritancePendingModel()
    the property values"); the default YES leaves them as faults. */
 - (void)testReturnsObjectsAsFaultsControlsRealization
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
     [self insertEmployeeNamed:@"alpha" salary:22 inContext:[self ctx]];
     [self insertEmployeeNamed:@"bravo" salary:25 inContext:[self ctx]];
 
@@ -633,7 +633,7 @@ function expressionColumn(name, expression, resultType)
 /* Saves alpha(22)/bravo(25)/charlie(10) and returns a clean context. */
 - savedEmployeesContext
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
     [self insertEmployeeNamed:@"alpha" salary:22 inContext:[self ctx]];
     [self insertEmployeeNamed:@"bravo" salary:25 inContext:[self ctx]];
     [self insertEmployeeNamed:@"charlie" salary:10 inContext:[self ctx]];
@@ -669,7 +669,7 @@ function expressionColumn(name, expression, resultType)
    and havingPredicate "will be run after" against the grouped rows. */
 - (void)testGroupByWithHavingPredicate
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
     [self insertEmployeeNamed:@"amy" salary:10 inContext:[self ctx]];
     [self insertEmployeeNamed:@"ben" salary:10 inContext:[self ctx]];
     [self insertEmployeeNamed:@"cal" salary:20 inContext:[self ctx]];
@@ -731,7 +731,7 @@ function expressionColumn(name, expression, resultType)
    first and raise CPUnknownKeyException on "headcount". */
 - (void)testGroupBySortedByAggregateName
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
     [self insertEmployeeNamed:@"amy" salary:10 inContext:[self ctx]];
     [self insertEmployeeNamed:@"ben" salary:10 inContext:[self ctx]];
     [self insertEmployeeNamed:@"cal" salary:20 inContext:[self ctx]];
@@ -779,7 +779,7 @@ function expressionColumn(name, expression, resultType)
    value, as -valueForKeyPath: over a set would. */
 - (void)testAggregatesAcrossARelationship
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
 
     var engineering =
         [CPEntityDescription insertNewObjectForEntityForName:@"Department"
@@ -879,7 +879,7 @@ function expressionColumn(name, expression, resultType)
    ID in the row. */
 - (void)testToOneRelationshipColumnYieldsObjectID
 {
-    [self setCtx:[self contextWithStoreType:CPInMemoryStoreType]];
+    [self setCtx:[self contextWithStoreType:CDJSONStoreType]];
 
     var engineering =
         [CPEntityDescription insertNewObjectForEntityForName:@"Department"

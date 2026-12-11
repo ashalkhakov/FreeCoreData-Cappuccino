@@ -23,9 +23,23 @@
     -removeObjectAtIndex: and -replaceObjectAtIndex:withObject:), so a
     subclass with storage of its own overrides those.
 */
+/* What tells a member: a string or a number is its value, an object its
+   UID, as in a CPSet - equal objects of a value class answer one UID. */
+var memberKey = function(anObject)
+{
+    if (typeof anObject === "string")
+        return "s" + anObject;
+
+    if (typeof anObject === "number" || typeof anObject === "boolean")
+        return "n" + anObject;
+
+    return "o" + [anObject UID];
+};
+
 @implementation CPOrderedSet : CPObject
 {
     CPArray _objects;
+    Map     _members;   /* by memberKey, so that asking for one is not a search; nil in a subclass with storage of its own */
 }
 
 + (id)orderedSet
@@ -68,12 +82,20 @@
     if (self = [super init])
     {
         _objects = [];
+        _members = new Map();
 
         var count = [anArray count] || 0;
 
         for (var index = 0; index < count; index++)
-            if (![_objects containsObject:anArray[index]])
+        {
+            var key = memberKey(anArray[index]);
+
+            if (!_members.has(key))
+            {
+                _members.set(key, anArray[index]);
                 _objects.push(anArray[index]);
+            }
+        }
     }
 
     return self;
@@ -94,11 +116,17 @@
 
 - (CPUInteger)indexOfObject:(id)anObject
 {
+    if (anObject == nil || !_members.has(memberKey(anObject)))
+        return CPNotFound;
+
     return [_objects indexOfObject:anObject];
 }
 
 - (BOOL)containsObject:(id)anObject
 {
+    if (_members != nil)
+        return anObject != nil && _members.has(memberKey(anObject));
+
     return [self indexOfObject:anObject] !== CPNotFound;
 }
 
@@ -187,19 +215,25 @@
 
 - (void)insertObject:(id)anObject atIndex:(CPUInteger)anIndex
 {
-    if ([_objects containsObject:anObject])
+    var key = memberKey(anObject);
+
+    if (_members.has(key))
         return;
 
+    _members.set(key, anObject);
     _objects.splice(anIndex, 0, anObject);
 }
 
 - (void)removeObjectAtIndex:(CPUInteger)anIndex
 {
+    _members.delete(memberKey(_objects[anIndex]));
     _objects.splice(anIndex, 1);
 }
 
 - (void)replaceObjectAtIndex:(CPUInteger)anIndex withObject:(id)anObject
 {
+    _members.delete(memberKey(_objects[anIndex]));
+    _members.set(memberKey(anObject), anObject);
     _objects[anIndex] = anObject;
 }
 

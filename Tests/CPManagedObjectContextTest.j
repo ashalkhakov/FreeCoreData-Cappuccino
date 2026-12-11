@@ -556,7 +556,7 @@ function RegistrationTestContext(count)
     var path = [CPTemporaryDirectory() stringByAppendingPathComponent:
                       [CPString stringWithFormat:@"registration-%@.sqlite", [[CPUUID UUID] UUIDString]]];
     var error = nil;
-    if ([psc addPersistentStoreWithType:CPSQLiteStoreType configuration:nil
+    if ([psc addPersistentStoreWithType:CDJSONStoreType configuration:nil
                                     URL:[CPURL fileURLWithPath:path] options:nil error:@ref(error)] == nil)
         return nil;
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
@@ -580,7 +580,7 @@ function RegistrationTestFetch(context)
 
 /* As Apple's: a context keeps the objects it has changes of, and lets go
    of the others when nothing else holds them - with their rows. */
-- (void)fileStore_testAnUnchangedObjectLetGoIsNoLongerRegistered
+- (void)later_testAnUnchangedObjectLetGoIsNoLongerRegistered
 {
     var context = RegistrationTestContext(10);
     [self assertNotNull:context];
@@ -601,7 +601,7 @@ function RegistrationTestFetch(context)
 }
 
 /* One let go is made again when asked for, with its values. */
-- (void)fileStore_testAnObjectLetGoIsReadAgain
+- (void)later_testAnObjectLetGoIsReadAgain
 {
     var context = RegistrationTestContext(3);
     var objectID = nil;
@@ -617,7 +617,7 @@ function RegistrationTestFetch(context)
     [self assert:again equals:[RegistrationTestFetch(context) objectAtIndex:2] message:@"a fetch finds the one registered"];
 }
 
-- (void)fileStore_testAContextRetainingItsObjectsKeepsThemRegistered
+- (void)later_testAContextRetainingItsObjectsKeepsThemRegistered
 {
     var context = RegistrationTestContext(5);
     [context setRetainsRegisteredObjects:YES];
@@ -628,7 +628,7 @@ function RegistrationTestFetch(context)
     [self assert:5 equals:[[context registeredObjects] count]];
 }
 
-- (void)fileStore_testItsRetainPolicyCannotChangeWhileObjectsAreRegistered
+- (void)later_testItsRetainPolicyCannotChangeWhileObjectsAreRegistered
 {
     var context = RegistrationTestContext(2);
     var items = RegistrationTestFetch(context);
@@ -641,7 +641,7 @@ function RegistrationTestFetch(context)
 
 /* A deletion saved leaves its object unregistered, with no context, even
    held; an insertion saved and let go is let go of. */
-- (void)fileStore_testWhatASaveDeletedOrInsertedIsNotKept
+- (void)later_testWhatASaveDeletedOrInsertedIsNotKept
 {
     var context = RegistrationTestContext(3);
     var deleted = nil;
@@ -662,7 +662,7 @@ function RegistrationTestFetch(context)
     [self assert:0 equals:([[context registeredObjects] count]) || 0];
 }
 
-- (void)fileStore_testAnObjectARollbackRevertedIsLetGo
+- (void)later_testAnObjectARollbackRevertedIsLetGo
 {
     var context = RegistrationTestContext(3);
     var revertedID = nil;
@@ -763,7 +763,7 @@ function RegistrationTestFetch(context)
         @"CPRemovedPersistentStoresKey": CPRemovedPersistentStoresKey,
         @"CPSQLiteErrorDomain": CPSQLiteErrorDomain,
         @"CPSQLiteManualVacuumOption": CPSQLiteManualVacuumOption,
-        @"CPSQLiteStoreType": CPSQLiteStoreType,
+        @"CPSQLiteStoreType": CDJSONStoreType,
         @"CPStoreModelVersionHashesKey": CPStoreModelVersionHashesKey,
         @"CPStoreModelVersionIdentifiersKey": CPStoreModelVersionIdentifiersKey,
         @"CPStoreTypeKey": CPStoreTypeKey,

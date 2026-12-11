@@ -306,7 +306,7 @@ function derivedModel(countIsOptional)
 - (void)testCopyAndStringTransformDerivations
 {
     var ctx = [self contextWithModel:derivedModel(YES)
-                                               storeType:CPInMemoryStoreType];
+                                               storeType:CDJSONStoreType];
     var author = [self insertAuthorNamed:@"Héllo Wörld"
                                             inContext:ctx];
     var article = [self insertArticleTitled:@"Grand Café"
@@ -336,7 +336,7 @@ function derivedModel(countIsOptional)
 - (void)testAggregateDerivationsRecomputeOnSave
 {
     var ctx = [self contextWithModel:derivedModel(YES)
-                                               storeType:CPInMemoryStoreType];
+                                               storeType:CDJSONStoreType];
     var author = [self insertAuthorNamed:@"Alice" inContext:ctx];
 
     [self insertArticleTitled:@"one" words:10 author:author inContext:ctx];
@@ -369,7 +369,7 @@ function derivedModel(countIsOptional)
 - (void)testNowDerivationTracksSaves
 {
     var ctx = [self contextWithModel:derivedModel(YES)
-                                               storeType:CPInMemoryStoreType];
+                                               storeType:CDJSONStoreType];
     var author = [self insertAuthorNamed:@"Alice" inContext:ctx];
 
     [self saveContext:ctx refreshObjects:[CPArray arrayWithObject:author]];
@@ -394,7 +394,7 @@ function derivedModel(countIsOptional)
 - (void)testDerivedValueRequiresSaveToExist
 {
     var ctx = [self contextWithModel:derivedModel(YES)
-                                               storeType:CPInMemoryStoreType];
+                                               storeType:CDJSONStoreType];
     var author = [self insertAuthorNamed:@"Alice" inContext:ctx];
 
     [self insertArticleTitled:@"one" words:10 author:author inContext:ctx];
@@ -410,13 +410,13 @@ function derivedModel(countIsOptional)
     [self assert:1 equals:[[author valueForKey:@"articlesCount"] longLongValue]];
 }
 
-- (void)fileStore_testDerivedValuesPersistAndAreQueryable
+- (void)testDerivedValuesPersistAndAreQueryable
 {
     var author=nil;
     {
         var ctx =
             [self contextWithModel:derivedModel(YES)
-                         storeType:CPInMemoryStoreType];
+                         storeType:CDJSONStoreType];
         author = [self insertAuthorNamed:@"Héllo Wörld" inContext:ctx];
         [self insertArticleTitled:@"one" words:10 author:author inContext:ctx];
         [self insertArticleTitled:@"two" words:32 author:author inContext:ctx];
@@ -427,7 +427,7 @@ function derivedModel(countIsOptional)
        - the point of derived attributes - fetch predicates can compare
        them inside the store. */
     var ctx2 = [self contextWithModel:derivedModel(YES)
-                                                storeType:CPInMemoryStoreType];
+                                                storeType:CDJSONStoreType];
 
     var byCount = [self fetchEntityNamed:@"Author"
                                     inContext:ctx2
@@ -462,7 +462,7 @@ function derivedModel(countIsOptional)
        (Apple fails with CPValidationMissingMandatoryPropertyError; the
        usual fix is a placeholder default set in awakeFromInsert). */
     var ctx = [self contextWithModel:derivedModel(NO)
-                                               storeType:CPInMemoryStoreType];
+                                               storeType:CDJSONStoreType];
     [self insertAuthorNamed:@"Alice" inContext:ctx];
 
     var error = nil;
@@ -495,7 +495,7 @@ function derivedModel(countIsOptional)
     var psc = [[CPPersistentStoreCoordinator alloc]
         initWithManagedObjectModel:model];
     var error = nil;
-    var store = [psc addPersistentStoreWithType:CPInMemoryStoreType
+    var store = [psc addPersistentStoreWithType:CDJSONStoreType
                                                  configuration:nil
                                                            URL:[self storeURL]
                                                        options:nil
@@ -513,7 +513,7 @@ function derivedModel(countIsOptional)
        generated columns (GNUstep-only: Apple implements derived
        attributes with triggers instead). */
     var ctx = [self contextWithModel:derivedModel(YES)
-                                               storeType:CPInMemoryStoreType];
+                                               storeType:CDJSONStoreType];
     [self insertAuthorNamed:@"Alice" inContext:ctx];
     [self saveContext:ctx];
 

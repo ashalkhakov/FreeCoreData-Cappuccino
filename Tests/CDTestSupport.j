@@ -75,19 +75,33 @@ var CDTestProcessInfo = nil,
     return CDTestFileManager;
 }
 
+- (Object)_files
+{
+    return process.mainModule.require("fs");
+}
+
 - (BOOL)removeItemAtPath:(CPString)path error:(@ref)error
 {
+    try
+    {
+        [self _files].rmSync(path, { recursive: true, force: true });
+    }
+    catch (exception)
+    {
+        return NO;
+    }
+
     return YES;
 }
 
 - (BOOL)removeItemAtURL:(CPURL)url error:(@ref)error
 {
-    return YES;
+    return [self removeItemAtPath:decodeURIComponent([url path]) error:error];
 }
 
 - (BOOL)fileExistsAtPath:(CPString)path
 {
-    return NO;
+    return [self _files].existsSync(path);
 }
 
 @end
@@ -96,7 +110,7 @@ var CDTestProcessInfo = nil,
 
 + (CPURL)fileURLWithPath:(CPString)path
 {
-    return [CPURL URLWithString:@"file://" + path];
+    return [CPURL URLWithString:@"file://" + encodeURI(path)];
 }
 
 @end

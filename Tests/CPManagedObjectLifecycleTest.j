@@ -1268,7 +1268,7 @@ function LifecycleTestModel()
     var url = [CPURL fileURLWithPath:[CPTemporaryDirectory() stringByAppendingPathComponent:
                                             [CPString stringWithFormat:@"letgo-%@.sqlite", [[CPProcessInfo processInfo] globallyUniqueString]]]];
     var error = nil;
-    [self assertNotNull:[coordinator addPersistentStoreWithType:CPInMemoryStoreType configuration:nil URL:url options:nil error:@ref(error)]];
+    [self assertNotNull:[coordinator addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:@ref(error)]];
     var writer = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [writer setPersistentStoreCoordinator:coordinator];
     [writer performBlockAndWait:function()
@@ -1343,7 +1343,7 @@ function LifecycleTestModel()
     var url = [CPURL fileURLWithPath:[CPTemporaryDirectory() stringByAppendingPathComponent:
                                             [CPString stringWithFormat:@"relate-%@.sqlite", [[CPProcessInfo processInfo] globallyUniqueString]]]];
     var error = nil;
-    [self assertNotNull:[coordinator addPersistentStoreWithType:CPInMemoryStoreType configuration:nil URL:url options:nil error:@ref(error)]];
+    [self assertNotNull:[coordinator addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:@ref(error)]];
     var writer = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [writer setPersistentStoreCoordinator:coordinator];
     [writer performBlockAndWait:function()
@@ -1389,7 +1389,7 @@ function LifecycleTestModel()
     var url = [CPURL fileURLWithPath:[CPTemporaryDirectory() stringByAppendingPathComponent:
                                             [CPString stringWithFormat:@"fetched-%@.sqlite", [[CPProcessInfo processInfo] globallyUniqueString]]]];
     var error = nil;
-    [self assertNotNull:[coordinator addPersistentStoreWithType:CPInMemoryStoreType configuration:nil URL:url options:nil error:@ref(error)]];
+    [self assertNotNull:[coordinator addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:@ref(error)]];
     var writer = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [writer setPersistentStoreCoordinator:coordinator];
     [writer performBlockAndWait:function()
@@ -1606,7 +1606,7 @@ function LifecycleTestModel()
     var coordinator = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
     var url = [CPURL fileURLWithPath:[CPTemporaryDirectory() stringByAppendingPathComponent:
                                             [CPString stringWithFormat:@"same-%@.sqlite", [[CPProcessInfo processInfo] globallyUniqueString]]]];
-    [self assertNotNull:[coordinator addPersistentStoreWithType:CPInMemoryStoreType configuration:nil URL:url options:nil error:nil]];
+    [self assertNotNull:[coordinator addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:nil]];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
     [context setPersistentStoreCoordinator:coordinator];
     var up = [CPEntityDescription insertNewObjectForEntityForName:@"SameNode" inManagedObjectContext:context];

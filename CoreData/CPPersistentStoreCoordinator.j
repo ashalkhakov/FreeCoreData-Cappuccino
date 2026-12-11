@@ -24,6 +24,7 @@
 @import "CPAtomicStore.j"
 @import "CPIncrementalStore.j"
 @import "CPInMemoryPersistentStore.j"
+@import "CDJSONPersistentStore.j"
 
 @class CPManagedObjectContext
 @class CPManagedObject
@@ -76,6 +77,7 @@ function CDCoordinatorError(code, description)
     {
         _storeTypes = [CPMutableDictionary new];
         [_storeTypes setObject:[CPInMemoryPersistentStore class] forKey:CPInMemoryStoreType];
+        [_storeTypes setObject:[CDJSONPersistentStore class] forKey:CDJSONStoreType];
     }
 }
 

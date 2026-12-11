@@ -227,7 +227,7 @@ function playlistModel()
 
 - (void)testUUIDAndURIRoundTripThroughSQLite
 {
-    [self checkUUIDAndURIRoundTripWithStoreType:CPInMemoryStoreType];
+    [self checkUUIDAndURIRoundTripWithStoreType:CDJSONStoreType];
 }
 
 - (void)fileStore_testUUIDAndURIRoundTripThroughXMLStore
@@ -238,7 +238,7 @@ function playlistModel()
 - (void)testUUIDEqualityPredicate
 {
     var psc = nil;
-    var ctx = [self contextWithStoreType:CPInMemoryStoreType
+    var ctx = [self contextWithStoreType:CDJSONStoreType
                                                  coordinator:@ref(psc)];
 
     var wanted = [CPUUID UUID];
@@ -351,7 +351,7 @@ function compareUUIDBytes(a, b, unused)
 - (void)testUUIDOrderingPredicateAndSortInSQLite
 {
     var psc = nil;
-    var ctx = [self contextWithStoreType:CPInMemoryStoreType
+    var ctx = [self contextWithStoreType:CDJSONStoreType
                                                  coordinator:@ref(psc)];
     var uuids = [CPMutableArray array];
     for (var i = 0; i < 40; i++) {
@@ -396,7 +396,7 @@ function compareUUIDBytes(a, b, unused)
 
 - (void)testOrderedTracksPersistOrderInSQLite
 {
-    [self checkOrderedTracksWithStoreType:CPInMemoryStoreType];
+    [self checkOrderedTracksWithStoreType:CDJSONStoreType];
 }
 
 - (void)fileStore_testOrderedTracksPersistOrderInXMLStore
@@ -412,7 +412,7 @@ function compareUUIDBytes(a, b, unused)
 - (void)testMutableOrderedSetValueForKey
 {
     var psc = nil;
-    var ctx = [self contextWithStoreType:CPInMemoryStoreType
+    var ctx = [self contextWithStoreType:CDJSONStoreType
                                                  coordinator:@ref(psc)];
 
     var playlist =
@@ -447,7 +447,7 @@ function compareUUIDBytes(a, b, unused)
 - (void)testOrderedManyToManyPersistsOrder
 {
     var psc = nil;
-    var ctx = [self contextWithStoreType:CPInMemoryStoreType
+    var ctx = [self contextWithStoreType:CDJSONStoreType
                                                  coordinator:@ref(psc)];
 
     var playlist =
@@ -503,7 +503,7 @@ function compareUUIDBytes(a, b, unused)
 - (void)testOrderedRelationshipValueIsMutable
 {
     var psc = nil;
-    var ctx = [self contextWithStoreType:CPInMemoryStoreType
+    var ctx = [self contextWithStoreType:CDJSONStoreType
                                                  coordinator:@ref(psc)];
 
     var playlist =

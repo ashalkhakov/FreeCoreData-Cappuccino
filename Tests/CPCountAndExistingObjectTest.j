@@ -129,11 +129,11 @@
     [self assert:4 equals:CPCountResultType];
 }
 
-- (void)fileStore_testCountResultTypeOnSQLiteStore
+- (void)testCountResultTypeOnSQLiteStore
 {
     {
         var ctx =
-            [self contextWithStoreType:CPSQLiteStoreType];
+            [self contextWithStoreType:CDJSONStoreType];
 
         [self insertEmployeeNamed:@"Alice" salary:9 inContext:ctx];
         [self insertEmployeeNamed:@"Bob" salary:5 inContext:ctx];
@@ -144,7 +144,7 @@
     }
 
     /* A fresh stack, so the counts come from the store. */
-    var ctx = [self contextWithStoreType:CPSQLiteStoreType];
+    var ctx = [self contextWithStoreType:CDJSONStoreType];
 
     [self assert:3 equals:[self countFromFetchInContext:ctx predicate:nil]];
 
@@ -163,9 +163,9 @@
     [self assert:3 equals:count];
 }
 
-- (void)fileStore_testCountReflectsPendingChanges
+- (void)testCountReflectsPendingChanges
 {
-    var ctx = [self contextWithStoreType:CPSQLiteStoreType];
+    var ctx = [self contextWithStoreType:CDJSONStoreType];
 
     [self insertEmployeeNamed:@"Alice" salary:9 inContext:ctx];
     var bob = [self insertEmployeeNamed:@"Bob"
@@ -270,9 +270,9 @@
 /* ------------------------------------------------------------------ */
 /* ------------------------------------------------------------------ */
 
-- (void)fileStore_testExistingObjectWithIDReturnsRecognizedObject
+- (void)testExistingObjectWithIDReturnsRecognizedObject
 {
-    var ctx = [self contextWithStoreType:CPSQLiteStoreType];
+    var ctx = [self contextWithStoreType:CDJSONStoreType];
     var alice = [self insertEmployeeNamed:@"Alice"
                                                 salary:9
                                              inContext:ctx];
@@ -285,12 +285,12 @@
     [self assertNull:error];
 }
 
-- (void)fileStore_testExistingObjectWithIDFetchesRealizedObjectFromStore
+- (void)testExistingObjectWithIDFetchesRealizedObjectFromStore
 {
     var uri = nil;
     {
         var ctx =
-            [self contextWithStoreType:CPSQLiteStoreType];
+            [self contextWithStoreType:CDJSONStoreType];
         var alice = [self insertEmployeeNamed:@"Alice"
                                                     salary:9
                                                  inContext:ctx];
@@ -301,7 +301,7 @@
     }
 
     /* A fresh stack that has never seen the object. */
-    var ctx = [self contextWithStoreType:CPSQLiteStoreType];
+    var ctx = [self contextWithStoreType:CDJSONStoreType];
     var objectID = [[ctx persistentStoreCoordinator]
         managedObjectIDForURIRepresentation:uri];
     [self assertNotNull:objectID];
@@ -315,12 +315,12 @@
     [self assert:@"Alice" equals:[found valueForKey:@"name"]];
 }
 
-- (void)fileStore_testExistingObjectWithIDFailsForMissingObject
+- (void)testExistingObjectWithIDFailsForMissingObject
 {
     var uri = nil;
     {
         var ctx =
-            [self contextWithStoreType:CPSQLiteStoreType];
+            [self contextWithStoreType:CDJSONStoreType];
         var alice = [self insertEmployeeNamed:@"Alice"
                                                     salary:9
                                                  inContext:ctx];
@@ -333,7 +333,7 @@
         [self assertTrue:[ctx save:@ref(error)]];
     }
 
-    var ctx = [self contextWithStoreType:CPSQLiteStoreType];
+    var ctx = [self contextWithStoreType:CDJSONStoreType];
     var objectID = [[ctx persistentStoreCoordinator]
         managedObjectIDForURIRepresentation:uri];
     [self assertNotNull:objectID];

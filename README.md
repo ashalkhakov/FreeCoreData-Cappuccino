@@ -50,8 +50,10 @@ var model = [[CPManagedObjectModel alloc] initWithContentsOfURL:
 
 From there it is Core Data: `+[CPEntityDescription
 insertNewObjectForEntityForName:inManagedObjectContext:]`, fetch requests
-with predicates, `-save:`, undo, child contexts. The in-memory store is the
-one store so far; `docs/DESIGN.md` has what is done and what is next.
+with predicates, `-save:`, undo, child contexts. To keep the objects, add
+a store of `CDJSONStoreType` with a URL instead: it keeps them in the
+browser's local storage under that URL. `docs/DESIGN.md` has what is done
+and what is next.
 
 ## Building and testing
 

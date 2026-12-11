@@ -273,17 +273,30 @@ function CDRelationshipValueByID(relationship, value)
     var ids = CDIDsOf(value);
 
     if ([relationship isOrdered])
-    {
-        var ordered = [];
-
-        for (var index = 0; index < ids.length; index++)
-            if (![ordered containsObject:ids[index]])
-                ordered.push(ids[index]);
-
-        return ordered;
-    }
+        return CDDistinctMembers(ids);
 
     return [CPMutableSet setWithArray:ids];
+}
+
+/* The members in their order, each once: told apart by their keys (an
+   ID's is its value), not by a search of those before. */
+function CDDistinctMembers(members)
+{
+    var distinct = [],
+        seen = new Set();
+
+    for (var index = 0; index < members.length; index++)
+    {
+        var key = CDValueMapKey(members[index]);
+
+        if (!seen.has(key))
+        {
+            seen.add(key);
+            distinct.push(members[index]);
+        }
+    }
+
+    return distinct;
 }
 
 function _validationError(code, object, key, value, description)
@@ -1367,11 +1380,16 @@ function _valueIsEmpty(property, value)
     var allPrevious = [relationship isToMany] ? CDMembers(previous) : [previous],
         allCurrent = [relationship isToMany] ? CDMembers(current) : ((current == nil) ? [] : [current]);
 
+    var kept = new Set();
+
+    for (var index = 0; index < allCurrent.length; index++)
+        kept.add(CDValueMapKey(allCurrent[index]));
+
     for (var index = 0; index < allPrevious.length; index++)
     {
         var previousID = allPrevious[index];
 
-        if ([allCurrent containsObject:previousID])
+        if (kept.has(CDValueMapKey(previousID)))
             continue;
 
         var previousObject = [_context objectWithID:previousID];
@@ -1576,13 +1594,7 @@ function _valueIsEmpty(property, value)
     /* Ordered to-many keeps the store's order in an array; unordered
        stays a set. */
     if ([[fault relationship] isOrdered])
-    {
-        relatedIDs = [];
-
-        for (var index = 0; index < members.length; index++)
-            if (![relatedIDs containsObject:members[index]])
-                relatedIDs.push(members[index]);
-    }
+        relatedIDs = CDDistinctMembers(members);
     else
         relatedIDs = [CPMutableSet setWithArray:members];
 

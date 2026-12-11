@@ -81,7 +81,7 @@ function CDPWaitFor(timeout, condition)
          [[CPProcessInfo processInfo] globallyUniqueString]]]];
     var err = nil;
     [self assertNotNull:[[self psc]
-        addPersistentStoreWithType:CPInMemoryStoreType
+        addPersistentStoreWithType:CDJSONStoreType
                      configuration:nil
                                URL:[CPURL fileURLWithPath:[self storePath]]
                            options:nil
@@ -664,7 +664,7 @@ function CDPOwnerModel()
         [CPString stringWithFormat:@"parenting-rel-%@.sqlite",
          [[CPProcessInfo processInfo] globallyUniqueString]]];
     var err = nil;
-    [self assertNotNull:[relPsc addPersistentStoreWithType:CPInMemoryStoreType
+    [self assertNotNull:[relPsc addPersistentStoreWithType:CDJSONStoreType
                                          configuration:nil
                                                    URL:[CPURL fileURLWithPath:relStorePath]
                                                options:nil
