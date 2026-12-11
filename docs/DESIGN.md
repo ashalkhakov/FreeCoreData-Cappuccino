@@ -38,8 +38,7 @@
    attribute, relationship, fetched property and expression descriptions,
    the fetch index and its element, the entity, the model, the fetch
    request. A version hash is FreeCoreData's byte for byte
-   (`Tests/CDVersionDigestTest.j`). Still owed: `FetchIndexTests` and
-   `NSFetchRequestTests`, the derived attribute description, `momc`'s
+   (`Tests/CDVersionDigestTest.j`). Still owed: the derived attribute description, `momc`'s
    output for Cappuccino and its loader (`-initWithContentsOfURL:` and
    the bundle methods raise until then). Tests named `later_test…` wait
    for the coordinator and the context.

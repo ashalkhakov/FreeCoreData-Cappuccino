@@ -178,6 +178,13 @@ for (let pass = 0; pass < 8; pass++)
 source = translateAssertions(source);
 
 source = source
+    /* exceptions are JavaScript's, and there is no pool or pragma */
+    .replace(/^[ \t]*#\s*pragma\b.*\n/gm, "")
+    .replace(/@try\b/g, "try")
+    .replace(/@catch\s*\(\s*[\w\s\*]*?(\w+)\s*\)/g, "catch ($1)")
+    .replace(/@finally\b/g, "finally")
+    .replace(/@throw\b/g, "throw")
+    .replace(/@autoreleasepool\s*\{/g, "{")
     /* a C function is a function, its parameters their names; an out-parameter is left to a person */
     .replace(/^(?:static\s+)?(?:inline\s+)?(?:[A-Za-z_]\w*(?:\s*<[^>\n]*>)?[\s\*]+)+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*\n?\{/gm, (all, name, parameters) =>
         (/\*\s*\*/.test(parameters) ? "// TRANSLATE: out-parameter\n" : "") +
@@ -230,6 +237,10 @@ source = outsideStringsAndComments(source, code => code
     .replace(/\((?:CPU?Integer|u?int(?:\d+_t)?|unsigned(?: long| int)?|long(?: long)?|double|float|BOOL|CGFloat|CPTimeInterval)\)\s*(?=[\w\[(@-])/g, "")
     .replace(/^([ \t]*)\(void\)\s*/gm, "$1")
     .replace(/\bNULL\b/g, "nil")
+    .replace(/\((?:CP|NS)\w*(?:Type|Rule|Options?|Result|Policy|Modifier|Style)\)\s*(?=[\w\[@(])/g, "")
+    /* a number has no C suffix */
+    .replace(/\b(\d+)(?:[uU][lL]{0,2}|[lL]{1,2}[uU]?)\b/g, "$1")
+    .replace(/\b(\d+\.\d+)[fF]\b/g, "$1")
     /* reading "a.b.c" is "[[a b] c]" */
     .replace(/(?<![\w.\]$)])(?!Math\b|console\b|self\.fail)([A-Za-z_]\w*)((?:\.[a-z_]\w*)+)\b(?!\s*[(:])/g, (all, base, keys) =>
         keys.slice(1).split(".").reduce((target, key) => "[" + target + " " + key + "]", base)));
@@ -243,7 +254,8 @@ const unfinished = [
     [/\bfor\s*\([^;)]*\sin\s/, "fast enumeration"],
     [/^\s*#\s*(if|ifdef|ifndef|else|elif|endif|define|pragma)\b/, "preprocessor"],
     [/@interface\b|@property\b|@dynamic\b|@synthesize\b/, "declaration"],
-    [/@try|@catch|@finally|@throw|@autoreleasepool|@synchronized/, "Objective-C statement"],
+    [/@synchronized/, "Objective-C statement"],
+    [/\]\.[a-z_]\w*/, "dot syntax"],
     [/\bdispatch_\w+|\bXCTestExpectation\b|waitForExpectations/, "concurrency"],
     [/\b(sqlite3_\w+|malloc|free|memcpy|sizeof)\s*\(/, "C"],
     [/^(?:[^"\/]|"(?:[^"\\]|\\.)*")*?\b(?!Math\.|self\.fail)[a-z_]\w*\.[a-z]\w*\b(?!\s*\()/, "dot syntax"],

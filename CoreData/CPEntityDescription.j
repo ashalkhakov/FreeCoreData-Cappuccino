@@ -359,7 +359,7 @@ function indexIsOnlyOf(/* CPFetchIndexDescription */ index, /* CPPropertyDescrip
            decoding), and the entity, decoded, installs its accessors. The
            property gets them when its model is attached to a coordinator
            (-_setInstantiated), as every property does. */
-        if ([propertyName length] == 0)
+        if (![propertyName length])
             continue;
 
         var upperName = propertyName.charAt(0).toUpperCase() + propertyName.substring(1);

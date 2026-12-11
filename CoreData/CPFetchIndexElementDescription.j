@@ -40,7 +40,7 @@ CPFetchIndexElementTypeRTree  = 1;
     if (!(self = [super init]))
         return nil;
 
-    if ([[property name] length] == 0)
+    if (![[property name] length])
     {
         [CPException raise:CPInvalidArgumentException format:@"Can't create an index element with an unnamed property"];
         return nil;

@@ -21,6 +21,8 @@ objects and the order of work; keep it current.
   `later_test…`, and gets its name back when the class arrives.
 - Objective-J's `class_addMethod` replaces a method the class has; the
   Objective-C runtime's leaves it. Check before adding.
+- A message to nil answers nil, not 0: `[nothing count] == 0` is false.
+  Write `![nothing count]`.
 - Objective-J has no dot syntax. `object.name = value` sets a JavaScript
   property and says nothing; write `[object setName:value]`.
 - A `CPSet` finds a member fast only by its `UID`. A value class whose
