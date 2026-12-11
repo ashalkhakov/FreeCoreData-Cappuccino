@@ -3,6 +3,7 @@
 
 @import "../CoreData/CoreData.j"
 @import "CDTestSupport.j"
+@import "VersioningTestModels.j"
 
 // Translated from FreeCoreData's Tests/NSFetchRequestTests.m (CPFetchRequestTest).
 /* CPFetchRequestTests - basic CPFetchRequest tests. */
@@ -91,7 +92,7 @@
 }
 
 /* Waits for the coordinator and the context: see docs/DESIGN.md. */
-- (void)later_testEntityNameIsResolvedWhenExecuted
+- (void)testEntityNameIsResolvedWhenExecuted
 {
     var psc = [[CPPersistentStoreCoordinator alloc]
         initWithManagedObjectModel:VersioningTestModelV1()];
@@ -189,7 +190,8 @@ function EntityTestModel()
 }
 
 /* Waits for the coordinator and the context: see docs/DESIGN.md. */
-- (void)later_testPredicatesTestAnObjectsEntityInEveryStore
+/* Waits for a store kept in a file. */
+- (void)fileStore_testPredicatesTestAnObjectsEntityInEveryStore
 {
     /* Apple's stores all answer "entity" in a predicate, of the fetched
        object or one it reaches, so a fetch can pick objects by type; with
@@ -270,7 +272,7 @@ function EntityTestModel()
    with it is answered as without. (Apple prefetches, deleting an object,
    the relationships of every kind of its root entity so.) */
 /* Waits for the coordinator and the context: see docs/DESIGN.md. */
-- (void)later_testPrefetchingASubentitysRelationship
+- (void)testPrefetchingASubentitysRelationship
 {
     var record = [[CPEntityDescription alloc] init];
     var reading = [[CPEntityDescription alloc] init];

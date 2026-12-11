@@ -40,8 +40,7 @@
    the fetch request. A version hash is FreeCoreData's byte for byte
    (`Tests/CDVersionDigestTest.j`). Still owed: the derived attribute
    description, `momc`'s output for Cappuccino and its loader
-   (`-initWithContentsOfURL:` and the bundle methods raise until then),
-   and the tests still named `later_test…`.
+   (`-initWithContentsOfURL:` and the bundle methods raise until then).
 3. **Context on the in-memory store** (done): object IDs, the stores, the
    coordinator, the managed object, the context with saving, undo,
    validation, delete propagation, merging and parent contexts, the merge

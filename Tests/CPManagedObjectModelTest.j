@@ -10,6 +10,11 @@
 
 
 
+/* An entity's class, as a generated class is: its accessors are the
+   entity's to add. */
+@implementation CDDecodedItem : CPManagedObject
+@end
+
 @implementation CPManagedObjectModelTest : OJTestCase
 
 - (void)testModelCreation
@@ -306,7 +311,7 @@ function MBTAuthorArticleModel(authorName, articlesName)
 /* A relationship made in code nullifies, as on Apple: a customer whose
    contact is deleted no longer names it. */
 /* Waits for the coordinator and the context, or for momc: see docs/DESIGN.md. */
-- (void)later_testANewRelationshipNullifies
+- (void)testANewRelationshipNullifies
 {
     var contact = [[CPRelationshipDescription alloc] init];
     var customer = [[CPRelationshipDescription alloc] init];
@@ -570,7 +575,7 @@ function CopyableModel()
 }
 
 /* Waits for the coordinator and the context, or for momc: see docs/DESIGN.md. */
-- (void)later_testCopyOfAModelInUseCanBeEdited
+- (void)testCopyOfAModelInUseCanBeEdited
 {
     /* A model a coordinator uses can no longer be changed; its copy can,
        and changing the copy leaves the original as it was. */
@@ -592,7 +597,7 @@ function CopyableModel()
 }
 
 /* Waits for the coordinator and the context, or for momc: see docs/DESIGN.md. */
-- (void)later_testCopyServesAStore
+- (void)testCopyServesAStore
 {
     var copy = [CopyableModel() copy];
     var coordinator =
@@ -674,7 +679,7 @@ function InheritanceEntities()
 }
 
 /* Waits for the coordinator and the context, or for momc: see docs/DESIGN.md. */
-- (void)later_testPropertiesByNameAreTheSameOnceTheModelIsInUse
+- (void)testPropertiesByNameAreTheSameOnceTheModelIsInUse
 {
     /* The dictionaries answer alike before the model is attached to a
        coordinator and after, inherited properties included, however
@@ -732,7 +737,7 @@ function InheritanceEntities()
    whole, and an object of the entity has its value once the model is in
    use. */
 /* Waits for the coordinator and the context, or for momc: see docs/DESIGN.md. */
-- (void)later_testAPropertyArchivedAheadOfItsEntityDecodes
+- (void)testAPropertyArchivedAheadOfItsEntityDecodes
 {
     var entity = [[CPEntityDescription alloc] init];
     [entity setName:@"Item"];
