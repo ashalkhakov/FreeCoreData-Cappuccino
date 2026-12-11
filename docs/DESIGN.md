@@ -34,18 +34,24 @@
    and `Tests/CPPredicateAuditTest.j`, which asks of `CPPredicate` every
    form of predicate FreeCoreData's tests use. `CPOrderedSet` waits for
    ordered relationships.
-2. **Model** (under way). Translated, with their tests: the property,
-   attribute, relationship, fetched property and expression descriptions,
-   the fetch index and its element, the entity, the model, the fetch
-   request. A version hash is FreeCoreData's byte for byte
-   (`Tests/CDVersionDigestTest.j`). Still owed: the derived attribute description, `momc`'s
-   output for Cappuccino and its loader (`-initWithContentsOfURL:` and
-   the bundle methods raise until then). Tests named `later_test…` wait
-   for the coordinator and the context.
-3. **Context on the in-memory store**: objects, faulting, saving, undo,
-   validation, delete propagation, parent contexts.
-4. **Incremental store**: its interface and the row cache, tested with the
-   translation of `MemoryIncrementalStore`.
+2. **Model** (done but for its ends). Translated, with their tests: the
+   property, attribute, relationship, fetched property and expression
+   descriptions, the fetch index and its element, the entity, the model,
+   the fetch request. A version hash is FreeCoreData's byte for byte
+   (`Tests/CDVersionDigestTest.j`). Still owed: the derived attribute
+   description, `momc`'s output for Cappuccino and its loader
+   (`-initWithContentsOfURL:` and the bundle methods raise until then),
+   and the tests still named `later_test…`.
+3. **Context on the in-memory store** (done): object IDs, the stores, the
+   coordinator, the managed object, the context with saving, undo,
+   validation, delete propagation, merging and parent contexts, the merge
+   policies. FreeCoreData's suites for them pass, translated by
+   `Scripts/translate-tests.sh`. Not here yet: migration, persistent
+   history, batch and asynchronous requests, a fetch read in batches.
+4. **Incremental store** (its interface done, tested with the translation
+   of `MemoryIncrementalStore`). Still owed: the row cache (`CDRowCache`;
+   the coordinator makes one only when the class is there) and what
+   prefetches rows.
 5. **The asynchronous edge and the OData store.**
 6. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
    nib2cib's attributes for them, the fetched results controller, one of
@@ -104,6 +110,67 @@ each main object as it is translated.
   it), predicate, sort descriptors, limits, result type, what to prefetch.
 - **Decides** that a dictionary request does not include pending changes.
 
+### CDValueMap — structurer
+
+- **Knows** values by a key that is an object ID, a reference object or
+  any object: what FreeCoreData keeps in an `NSDictionary` or an
+  `NSMapTable` keyed by something other than a string, which a
+  `CPDictionary` cannot be.
+- **Decides** when two keys are one (`CDValueMapKey`): strings and numbers
+  by their value, objects by their `UID`.
+
+### CPManagedObjectID — information holder
+
+- **Knows** its entity, its store and its reference object, and whether it
+  is temporary.
+- **Decides** its identity: a permanent ID's `UID` is made of its store,
+  entity and reference, so equal IDs are one key; a temporary one is
+  itself. Its URI representation, and reading one back, are its own and
+  the coordinator's.
+
+### CPPersistentStore and its subclasses — service providers
+
+- `CPAtomicStore` **knows** its cache nodes by object ID and gives an
+  entity's reference objects their IDs; `CPInMemoryPersistentStore`
+  numbers its references. `CPIncrementalStore` **does** what the context
+  asks through requests and answers with `CPIncrementalStoreNode`s.
+- A store **decides** what its metadata is and whether it may be destroyed
+  or replaced at a URL.
+
+### CPPersistentStoreCoordinator — coordinator
+
+- **Knows** the model, the stores and the store classes registered by
+  type.
+- **Decides** whether a store's model is the coordinator's (there is no
+  migration: a mismatch is an error) and which store serves an object.
+- **Collaborates with** the stores and the contexts that save through it.
+
+### CPManagedObject — information holder
+
+- **Knows** its ID, context, committed and changed values, and whether it
+  is a fault, inserted, updated or deleted.
+- **Decides** what a value is by key (relationships are kept by ID and
+  answered as objects), what is valid (`validate<Key>:error:`, the
+  property's rules), and how an inverse is kept in step, whether the
+  setter is generated or the class's own.
+- **Collaborates with** its entity for accessors and its context for
+  faulting and change tracking.
+
+### CPManagedObjectContext — coordinator
+
+- **Knows** its registered, inserted, updated and deleted objects, its
+  parent or coordinator, its undo manager and merge policy.
+- **Decides** what a fetch answers once pending changes are laid over the
+  store's rows, what a save writes and in what order, what conflicts and
+  how the merge policy settles it, what a delete propagates to.
+- **Does** fetching, saving, rollback, refresh, merging of other contexts'
+  saves, undo and redo, nested saves into a parent.
+
+### CPOrderedSet — structurer
+
+- **Knows** its members in order, each once: the value of an ordered
+  to-many. Foundation's in name; Cappuccino has none.
+
 ## Differences from FreeCoreData
 
 - `CPUUID` answers `UID` with its string, so that equal UUIDs are one
@@ -115,6 +182,26 @@ each main object as it is translated.
 - An entity's selector map is a plain object and is changed in place:
   there is one thread, so nothing is copied or locked.
 - A relationship's to-many placeholder is made without atomics.
+- `CDValueMap` stands where FreeCoreData keys a dictionary or a map table
+  by an object; rows are plain `CPMutableDictionary`s, not compact rows.
+- A context holds its objects strongly: there is no weak registration and
+  no retain policy to choose. The tests about what is let go are not run.
+- One thread: the coordinator's lock does nothing, `-performBlockAndWait:`
+  runs its block in place, `-performBlock:` leaves it on the run loop (a
+  timeout turns the loop when no event does), and pending changes are
+  processed by a perform on the main run loop.
+- Each generated accessor is a function of its own, marked as generated:
+  in Objective-J a method is its function, so one function cannot serve
+  two selectors. A relationship's custom setter is wrapped by putting the
+  wrapper in the class's method table.
+- Validation calls `validate<Key>:error:` itself: Cappuccino's key-value
+  coding has no `-validateValue:forKey:error:`. A managed object answers
+  NO to `+accessInstanceVariablesDirectly`.
+- An inserted object a child's save brought is written to its atomic
+  store's node when the parent saves. FreeCoreData writes only updated
+  objects' nodes, so such an object's node stays empty in the in-memory
+  store; to be fixed there, and this entry removed.
+- `-executeRequest:error:` takes fetch requests only.
 - Archives are Cappuccino's keyed archives. They carry the same keys as
   FreeCoreData's, but a `.mom` is not read: models come from `momc`'s
   output for Cappuccino.
@@ -135,6 +222,13 @@ its predicate with the outer object, `+[CPExpression
 expressionWithFormat:]`; `-[CPData isEqual:]` by the bytes; a
 `CPKeyedArchiver` answering `-allowsKeyedCoding`. Each was checked against
 Apple's Foundation or its documentation.
+
+Not in the fork yet, and worked around here until they are:
+`CPOrderedSet` (`CoreData/CPOrderedSet.j`), key-value validation
+(`-validateValue:forKey:error:`), and the runtime's
+`method_setImplementation()`, which changes the method's record but not
+the function a message is sent to. The runtime comes from npm, not from
+the fork, so a fix there needs the fork's Objective-J built too.
 
 ## Risks
 

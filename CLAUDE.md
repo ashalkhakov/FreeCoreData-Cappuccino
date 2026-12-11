@@ -18,7 +18,20 @@ objects and the order of work; keep it current.
   is wrong, not the test. A deliberate difference is listed in
   `docs/DESIGN.md` under "Differences from FreeCoreData".
 - A test that needs a class not translated yet is kept, named
-  `later_test…`, and gets its name back when the class arrives.
+  `later_test…`, and gets its name back when the class arrives. One that
+  needs a store kept in a file is `fileStore_test…`, one about
+  Foundation's own behaviour `foundation_test…`.
+- `Scripts/translate-tests.sh` translates FreeCoreData's suites again
+  (`--store=<type>` runs a SQLite suite on another store) and
+  `Scripts/finish-tests.py` holds what is finished by hand. Change those,
+  not the translated files, or the next translation loses the change.
+- A function declared inside a method (`function name() {}`) followed by a
+  message send does not compile: write `var name = function() {};`.
+- A method is its function: one function added for two selectors carries
+  the second's name, and `method_setImplementation()` does not change what
+  a message calls. Add a function of its own with `class_addMethod`.
+- A `CPDictionary`'s keys are strings. Key by an object with `CDValueMap`.
+- `+dictionaryWithObjectsAndKeys:` takes no `nil` at its end.
 - Objective-J's `class_addMethod` replaces a method the class has; the
   Objective-C runtime's leaves it. Check before adding.
 - A message to nil answers nil, not 0: `[nothing count] == 0` is false.
@@ -46,4 +59,9 @@ to the new commit of `patched`.
 ```sh
 Scripts/use-local-foundation.sh   # once, and when Cappuccino.pin moves
 npx jake test
+Scripts/run-tests.sh [-v] [Tests/SomeTest.j ...]
 ```
+
+`run-tests.sh` runs each file on its own and prints a line a file (`-v`
+adds the failures): `ojtest` on all of them stops at the first that does
+not compile.
