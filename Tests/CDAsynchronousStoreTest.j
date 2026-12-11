@@ -521,6 +521,32 @@
     [manager removeObserver:observer forKeyPath:@"reports"];
 }
 
+/* Validation reads every property; a relationship nobody has read or
+   changed is not asked of the store for it. */
+- (void)testASaveDoesNotAskForRelationshipsNobodyRead
+{
+    [store serverHas:[CPDictionary dictionaryWithObjectsAndKeys:@"Grace", @"name", @"ada", @"manager"] ofEntity:entity reference:@"grace"];
+
+    var objectID = [store serverHas:[CPDictionary dictionaryWithObjectsAndKeys:@"Ada", @"name", [@"grace"], @"reports"] ofEntity:entity reference:@"ada"],
+        manager = [context objectWithID:objectID];
+
+    [manager valueForKey:@"name"];
+
+    /* the row, and then what the row did not say (the manager's manager),
+       asked for when the row is next read */
+    [store deliver];
+    [manager valueForKey:@"name"];
+    [store deliver];
+
+    var before = [store preparedRelationshipCount] || 0;
+
+    [manager setValue:@"Ada Lovelace" forKey:@"name"];
+    [self saveAndDeliver];
+
+    [self assert:before equals:[store preparedRelationshipCount] || 0 message:@"relationships asked for"];
+    [self assert:0 equals:[store waitingCount] message:@"waiting"];
+}
+
 - (void)testMembersAddedWhileAToManyWasNotHereAreAddedToThoseThatCame
 {
     [store serverHas:[CPDictionary dictionaryWithObjectsAndKeys:@"Grace", @"name", @"ada", @"manager"] ofEntity:entity reference:@"grace"];

@@ -266,7 +266,9 @@ CDDelayedStoreType = @"CDDelayedStore";
    may not have its permanent ID yet. */
 - (CPDictionary)_rowOfObject:(CPManagedObject)object
 {
-    var row = [CPMutableDictionary dictionary];
+    var row = [CPMutableDictionary dictionary],
+        server = [[object objectID] isTemporaryID] ? nil : [self serverRowOfEntityNamed:[[object entity] name] reference:[self _referenceOf:object]],
+        changed = [object changedValues];
 
     for (var entity = [object entity]; entity != nil; entity = [entity superentity])
     {
@@ -284,8 +286,19 @@ CDDelayedStoreType = @"CDDelayedStore";
 
         for (index = 0; index < relationships.length; index++)
         {
-            var key = [relationships[index] name],
-                value = [object valueForKey:key];
+            var key = [relationships[index] name];
+
+            /* A relationship the save does not change is as the server
+               has it: it is not read, which would ask for it. */
+            if (server != nil && [changed objectForKey:key] == nil)
+            {
+                if ([server objectForKey:key] != nil && [row objectForKey:key] == nil)
+                    [row setObject:[server objectForKey:key] forKey:key];
+
+                continue;
+            }
+
+            var value = [object valueForKey:key];
 
             if (value == nil || [row objectForKey:key] != nil)
                 continue;

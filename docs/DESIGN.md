@@ -295,6 +295,9 @@ each main object as it is translated.
   in Objective-J a method is its function, so one function cannot serve
   two selectors. A relationship's custom setter is wrapped by putting the
   wrapper in the class's method table.
+- Validating an object for a save does not read a relationship that was
+  neither read nor changed when its store takes its time: reading would
+  ask the store for it, and it is as the store has it.
 - Validation calls `validate<Key>:error:` itself: Cappuccino's key-value
   coding has no `-validateValue:forKey:error:`. A managed object answers
   NO to `+accessInstanceVariablesDirectly`.

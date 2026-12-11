@@ -1934,6 +1934,14 @@ function _valueIsEmpty(property, value)
             ![property isKindOfClass:[CPRelationshipDescription class]])
             continue;
 
+        /* Port only: a relationship nobody has read or changed is as its
+           store has it; a store that takes its time is not asked for it,
+           and the save made to wait, to be told so. */
+        if ([_changedValues objectForKey:key] == nil
+            && [[_committedValues objectForKey:key] isKindOfClass:[CDRelationshipFault class]]
+            && [[_objectID persistentStore] respondsToSelector:@selector(prepareValueForRelationship:forObjectWithID:withContext:completionHandler:)])
+            continue;
+
         var value = [self primitiveValueForKey:key],
             keyError = nil;
 
