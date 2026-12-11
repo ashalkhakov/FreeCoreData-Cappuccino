@@ -54,10 +54,13 @@
    policies. FreeCoreData's suites for them pass, translated by
    `Scripts/translate-tests.sh`. Not here yet: migration, persistent
    history, batch and asynchronous requests, a fetch read in batches.
-4. **Incremental store** (its interface done, tested with the translation
-   of `MemoryIncrementalStore`). Still owed: the row cache (`CDRowCache`;
-   the coordinator makes one only when the class is there) and what
-   prefetches rows.
+4. **Incremental store** (done): its interface, tested with the
+   translation of `MemoryIncrementalStore`, and the coordinator's row
+   cache (`CDRowCache`), which keeps the rows of a store that reads many
+   in one go (`-_rowsForObjectIDs:` and `-_writeGeneration`, as
+   FreeCoreData's SQLite store has and a remote store will).
+   `Tests/CDRowCacheTest.j` has such a store and a context filling its
+   faults from the cache.
 5. **The asynchronous edge and the OData store.**
 6. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
    nib2cib's attributes for them, the fetched results controller, one of
@@ -70,6 +73,20 @@
 The roles are Wirfs-Brock's: information holder, structurer, service
 provider, coordinator, controller, interfacer. A card is added here with
 each main object as it is translated.
+
+### CDRowCache — structurer
+
+- **Knows** the rows read of the objects some context holds, each with
+  when it was read, and for a store asked to retain rows, those no
+  context holds any longer, in the order they were let go of.
+- **Decides** whether a row is fresh enough for the staleness a context
+  allows, and which retained rows to forget: beyond the store's limit the
+  one let go of first, and any read longer ago than its interval.
+- **Does** count the holders of an object ID, take a row read, forget
+  one, or a store's.
+- **Collaborates with** the coordinator, which owns it; contexts, which
+  hold and let go of IDs as they register objects; managed objects,
+  which ask it for their row before asking the store.
 
 ### CPUUID — information holder
 

@@ -35,6 +35,7 @@
 @import "CPSaveChangesRequest.j"
 @import "CPIncrementalStoreNode.j"
 @import "CPIncrementalStore.j"
+@import "CDRowCache.j"
 @import "CPPersistentStoreCoordinator.j"
 @import "CPOrderedSet.j"
 @import "CDObjectConstants.j"
