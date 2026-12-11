@@ -36,6 +36,20 @@ Compile the model, and put the bundle among the application's resources:
 Scripts/momc-for-cappuccino.sh Model.xcdatamodeld Resources/Model.momd
 ```
 
+With `MOMC` naming FreeCoreData's momc that is `momc --xml`; without it,
+on macOS, Xcode's momc compiles and `plutil` makes its property lists XML.
+FreeCoreData's momc also writes the classes of the entities marked for
+code generation (Class Definition, Category/Extension), as Xcode does for
+Objective-C:
+
+```sh
+momc --codegen --objj Model.xcdatamodeld Classes
+```
+
+An application imports an entity's `Classes/<Class>+CoreDataProperties.j`,
+which imports the class: `<Class>+CoreDataClass.j`, generated once, or the
+application's own `<Class>.j` for a Category/Extension entity.
+
 ```objj
 @import <CoreData/CoreData.j>
 

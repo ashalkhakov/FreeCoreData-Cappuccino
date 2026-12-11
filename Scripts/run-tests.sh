@@ -4,6 +4,9 @@
 #   Scripts/run-tests.sh [-v] [Tests/SomeTest.j ...]
 cd "$(dirname "$0")/.." || exit 1
 PATH="$PWD/node_modules/.bin:$PATH"
+# An application imports <CoreData/CoreData.j>, and so do the classes momc
+# generates: the framework is found beside Foundation.
+[ -e Frameworks/CoreData ] || ln -s ../CoreData Frameworks/CoreData
 verbose=no
 [ "$1" = "-v" ] && { verbose=yes; shift; }
 [ $# -eq 0 ] && set -- Tests/*Test.j

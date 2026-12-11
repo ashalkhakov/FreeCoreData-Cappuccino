@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSManagedObjectModel_CurrentVersionName</key>
+    <string>MomcFixture 2</string>
+    <key>NSManagedObjectModel_VersionHashes</key>
+    <dict>
+	<key>MomcFixture</key>
+	<dict>
+	    <key>Article</key>
+	    <data>
+PcU3ma1iAuIC0JTgi4FQxw==</data>
+	    <key>Author</key>
+	    <data>
+8XXtCgiaPKJAbVHQtpIxOw==</data>
+	    <key>FeaturedArticle</key>
+	    <data>
+5v614OcJ6Y+Z52GRI711nA==</data>
+	</dict>
+	<key>MomcFixture 2</key>
+	<dict>
+	    <key>Article</key>
+	    <data>
+vA4A8jG2pJwv906R9mRtBg==</data>
+	    <key>Author</key>
+	    <data>
+HrzzAJax4xEd4ed2GZWl1w==</data>
+	    <key>FeaturedArticle</key>
+	    <data>
+5v614OcJ6Y+Z52GRI711nA==</data>
+	</dict>
+    </dict>
+</dict>
+</plist>

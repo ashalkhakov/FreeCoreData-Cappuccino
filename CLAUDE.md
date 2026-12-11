@@ -65,3 +65,14 @@ Scripts/run-tests.sh [-v] [Tests/SomeTest.j ...]
 `run-tests.sh` runs each file on its own and prints a line a file (`-v`
 adds the failures): `ojtest` on all of them stops at the first that does
 not compile.
+
+## Fixtures compiled by FreeCoreData
+
+`Tests/Fixtures/FCD` is what FreeCoreData's own momc makes on GNUstep of
+its `Tests/MomcFixture.xcdatamodeld` and `Tests/CodegenFixture.xcdatamodeld`
+(`momc --xml`, and `momc --codegen --objj` into `Classes`; `CGBBook.j`
+there is written by hand, the class of a Category/Extension entity).
+Make them again when momc's output changes: build FreeCoreData and
+`Tools/momc` in the GNUstep container, run the three commands, copy the
+results here. `Tests/Fixtures/MomcFixture.momd` is Xcode's momc's, made
+by `Scripts/momc-for-cappuccino.sh` on macOS.

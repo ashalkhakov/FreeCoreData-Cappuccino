@@ -249,6 +249,12 @@ function indexIsOnlyOf(/* CPFetchIndexDescription */ index, /* CPPropertyDescrip
         return nil;
 
     _className = [coder decodeObjectForKey:@"NSClassNameForEntity"];
+
+    /* A model compiled for Cocoa names Cocoa's class, which is
+       CPManagedObject here (Xcode's momc leaves the name out, and
+       FreeCoreData's writes it). */
+    if (_className === @"NSManagedObject")
+        _className = nil;
     _name = [coder decodeObjectForKey:@"NSEntityName"];
     _model = [coder decodeObjectForKey:@"NSManagedObjectModel"];
 

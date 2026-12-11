@@ -41,9 +41,13 @@
    for byte (`Tests/CDVersionDigestTest.j`). A compiled model is read
    (`-initWithContentsOfURL:`, `CDModelUnarchiver`): momc's bundle with
    its property lists as XML, which `Scripts/momc-for-cappuccino.sh`
-   makes with Xcode's momc or FreeCoreData's. Still owed: `momc` writing
-   XML itself (so that no `plutil` is needed where there is none), the
-   bundle methods, and an Objective-J code generator.
+   makes with FreeCoreData's momc (`momc --xml`, which writes them so
+   itself) or, on macOS, with Xcode's and `plutil`. Both compilers'
+   output is read by the same tests (`Tests/CDModelUnarchiverTest.j`,
+   `Tests/CDModelUnarchiverFCDTest.j`). FreeCoreData's momc generates
+   the entities' classes in Objective-J (`momc --codegen --objj`):
+   `Tests/CDGeneratedClassesTest.j` uses what it made. Still owed: the
+   bundle methods.
 3. **Context on the in-memory store** (done): object IDs, the stores, the
    coordinator, the managed object, the context with saving, undo,
    validation, delete propagation, merging and parent contexts, the merge
@@ -229,6 +233,13 @@ each main object as it is translated.
   (`CDDistinctMembers`, `CPOrderedSet`'s index), where FreeCoreData
   searches an array: in JavaScript that search made every addition to an
   ordered to-many as slow as the relationship is long, squared.
+- An entity whose class a compiled model names `NSManagedObject` is of
+  the default class, `CPManagedObject`: FreeCoreData's momc writes the
+  name the model's source has, where Xcode's leaves it out.
+- A derived attribute's version hash is made of its expression's
+  description, as in FreeCoreData, and so is Cappuccino's wording of it:
+  such an entity's hash is not the one FreeCoreData works out (the hash
+  of every other entity is, byte for byte).
 - A model archived here is a Cappuccino keyed archive with FreeCoreData's
   keys. A compiled model is momc's keyed archive as an XML property list,
   not the binary one: Cappuccino reads no binary property list. A bundle
