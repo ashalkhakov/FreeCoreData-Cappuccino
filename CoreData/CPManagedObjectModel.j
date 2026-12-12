@@ -19,6 +19,17 @@
 /* CPStoreModelVersionHashesKey is the coordinator's
    (CPPersistentStoreCoordinator.j), read here only when a method runs. */
 
+/* The key of a bundle's Info.plist that names its compiled models: an
+   array of resource names ("Notes.momd"), or one name. */
+CDManagedObjectModelsInfoKey = @"CPManagedObjectModels";
+
+/* What is at the URL, read at once: a compiled model is small and is
+   needed before anything else is. */
+var dataWithContentsOfURL = function(/* CPURL */ url)
+{
+    return [CPURLConnection sendSynchronousRequest:[CPURLRequest requestWithURL:url] returningResponse:nil];
+};
+
 /* What -[CPManagedObjectModel copy] archives the model with.  A copy keeps
    exactly the indexes the model has, as Apple's does, so an attribute does
    not archive its indexed flag to it: reading that back makes an index of
@@ -58,17 +69,138 @@
     return result;
 }
 
-/* A bundle's compiled models are read once momc writes them for
-   Cappuccino: see docs/DESIGN.md, "Order of work". */
+/* The compiled models a bundle has, as resource names ("Notes.momd",
+   "Old.mom").  A Cappuccino bundle is a URL that knows its Info.plist and
+   cannot be asked what its Resources hold, so its Info.plist names them
+   under CPManagedObjectModels (CDManagedObjectModelsInfoKey).  A bundle
+   that was not loaded has its Info.plist read here, at once, as a model
+   is. */
++ (CPArray)_modelNamesInBundle:(CPBundle)bundle
+{
+    var names = nil;
+
+    if ([bundle isLoaded] || [[bundle infoDictionary] count] > 0)
+        names = [bundle objectForInfoDictionaryKey:CDManagedObjectModelsInfoKey];
+    else
+    {
+        var location = [[bundle bundleURL] absoluteString];
+
+        if (![location hasSuffix:@"/"])
+            location += @"/";
+
+        try
+        {
+            names = [[dataWithContentsOfURL([CPURL URLWithString:location + @"Info.plist"]) plistObject] objectForKey:CDManagedObjectModelsInfoKey];
+        }
+        catch (exception)
+        {
+        }
+    }
+
+    if (names == nil)
+        return [];
+
+    return [names isKindOfClass:[CPArray class]] ? names : [names];
+}
+
++ (CPURL)_URLForModelNamed:(CPString)name inBundle:(CPBundle)bundle
+{
+    return [CPURL URLWithString:[bundle pathForResource:name]];
+}
+
+/* Returns the URLs of every .mom in the bundle, including the model
+   versions contained in .momd bundles: those its VersionInfo.plist has
+   hashes of. */
++ (CPArray)_allModelURLsInBundle:(CPBundle)bundle
+{
+    var result = [],
+        names = [self _modelNamesInBundle:bundle];
+
+    for (var index = 0; index < names.length; index++)
+    {
+        var url = [self _URLForModelNamed:names[index] inBundle:bundle];
+
+        if (![[names[index] pathExtension] isEqualToString:@"momd"])
+        {
+            result.push(url);
+            continue;
+        }
+
+        var location = [url absoluteString] + @"/",
+            versionInfo = nil;
+
+        try
+        {
+            versionInfo = [dataWithContentsOfURL([CPURL URLWithString:location + @"VersionInfo.plist"]) plistObject];
+        }
+        catch (exception)
+        {
+        }
+
+        var versions = [[versionInfo objectForKey:@"NSManagedObjectModel_VersionHashes"] allKeys] || [],
+            current = [versionInfo objectForKey:@"NSManagedObjectModel_CurrentVersionName"];
+
+        if (current != nil && ![versions containsObject:current])
+            versions = [versions arrayByAddingObject:current];
+
+        versions = [versions sortedArrayUsingSelector:@selector(compare:)];
+
+        for (var versionIndex = 0; versionIndex < versions.length; versionIndex++)
+            result.push([CPURL URLWithString:location + encodeURIComponent(versions[versionIndex]) + @".mom"]);
+    }
+
+    return result;
+}
+
 + (CPManagedObjectModel)mergedModelFromBundles:(CPArray)bundles
 {
-    CPUnimplementedMethod(self, _cmd);
-    return nil;
+    var models = [CPMutableArray array];
+
+    if (bundles == nil)
+        bundles = [[CPBundle mainBundle]];
+
+    for (var bundleIndex = 0; bundleIndex < [bundles count]; bundleIndex++)
+    {
+        var bundle = bundles[bundleIndex],
+            /* For versioned models only the current version participates. */
+            moms = [self _modelNamesInBundle:bundle];
+
+        for (var index = 0; index < moms.length; index++)
+        {
+            var url = [self _URLForModelNamed:moms[index] inBundle:bundle],
+                model = [[CPManagedObjectModel alloc] initWithContentsOfURL:url];
+
+            if (model == nil)
+                CPLog.warn(@"-[%@ initWithContentsOfURL:] failed. url=%@", [self className], url);
+
+            if (model != nil)
+                [models addObject:model];
+        }
+    }
+
+    return [self modelByMergingModels:models];
 }
 
 + (CPManagedObjectModel)mergedModelFromBundles:(CPArray)bundles forStoreMetadata:(CPDictionary)metadata
 {
-    CPUnimplementedMethod(self, _cmd);
+    if (bundles == nil)
+        bundles = [[CPBundle mainBundle]];
+
+    /* Search every model version in the given bundles for one that is
+       compatible with the store metadata. */
+    for (var bundleIndex = 0; bundleIndex < [bundles count]; bundleIndex++)
+    {
+        var urls = [self _allModelURLsInBundle:bundles[bundleIndex]];
+
+        for (var index = 0; index < urls.length; index++)
+        {
+            var model = [[CPManagedObjectModel alloc] initWithContentsOfURL:urls[index]];
+
+            if (model != nil && [model isConfiguration:nil compatibleWithStoreMetadata:metadata])
+                return model;
+        }
+    }
+
     return nil;
 }
 
@@ -137,13 +269,6 @@
 
     return [unarchiver decodeObjectForKey:@"root"];
 }
-
-/* What is at the URL, read at once: a compiled model is small and is
-   needed before anything else is. */
-var dataWithContentsOfURL = function(/* CPURL */ url)
-{
-    return [CPURLConnection sendSynchronousRequest:[CPURLRequest requestWithURL:url] returningResponse:nil];
-};
 
 /* A compiled model, as momc writes it for Cappuccino: the keyed archive
    it writes for Core Data, as an XML property list (CDModelUnarchiver.j
