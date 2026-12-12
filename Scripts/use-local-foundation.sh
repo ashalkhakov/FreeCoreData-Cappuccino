@@ -20,6 +20,8 @@ if [ "$head" != "$pin" ]; then
 fi
 
 export CAPP_BUILD="$here/Build/cappuccino"
+# Cappuccino's build starts jake and objj again, by name.
+PATH="$here/node_modules/.bin:$PATH"; export PATH
 (cd "$cappuccino/Foundation" && "$here/node_modules/.bin/jake" release)
 
 mkdir -p "$here/Frameworks"
