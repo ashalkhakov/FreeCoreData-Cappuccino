@@ -3,6 +3,7 @@
 
 @import "../CoreData/CoreData.j"
 @import "CDTestSupport.j"
+@import "CDRowCacheTestStore.j"
 
 // Translated from FreeCoreData's Tests/NSManagedObjectLifecycleTests.m (CPManagedObjectLifecycleTest).
 /* CPManagedObjectLifecycleTests - managed object life cycle tests:
@@ -1376,6 +1377,13 @@ function LifecycleTestModel()
    rows saved: for the tests of what a fetch does. */
 - coordinatorWithItems:names url:(@ref)urlOut
 {
+    return [self coordinatorOfType:CDJSONStoreType withItems:names url:urlOut];
+}
+
+/* Hand-added: the same on a store of another type. */
+- coordinatorOfType:type withItems:names url:(@ref)urlOut
+{
+    [CPPersistentStoreCoordinator registerStoreClass:[CDRowCacheTestStore class] forStoreType:CDRowCacheTestStoreType];
     var item = [[CPEntityDescription alloc] init];
     [item setName:@"FetchedItem"];
     var name = [[CPAttributeDescription alloc] init];
@@ -1389,7 +1397,7 @@ function LifecycleTestModel()
     var url = [CPURL fileURLWithPath:[CPTemporaryDirectory() stringByAppendingPathComponent:
                                             [CPString stringWithFormat:@"fetched-%@.sqlite", [[CPProcessInfo processInfo] globallyUniqueString]]]];
     var error = nil;
-    [self assertNotNull:[coordinator addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:@ref(error)]];
+    [self assertNotNull:[coordinator addPersistentStoreWithType:type configuration:nil URL:url options:nil error:@ref(error)]];
     var writer = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [writer setPersistentStoreCoordinator:coordinator];
     [writer performBlockAndWait:function()
@@ -1476,16 +1484,15 @@ function LifecycleTestModel()
 
 /* A fetch with a batch size registers no object until one is asked for,
    and then the ten of its batch, still faults. */
-- (void)later_testABatchedFetchRegistersAnObjectsBatchWhenItIsAskedFor
+- (void)testABatchedFetchRegistersAnObjectsBatchWhenItIsAskedFor
 {
     var url = nil;
-    var coordinator = [self coordinatorWithItems:[self hundredNames] url:@ref(url)];
+    var coordinator = [self coordinatorOfType:CDRowCacheTestStoreType withItems:[self hundredNames] url:@ref(url)];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [context setPersistentStoreCoordinator:coordinator];
     [context performBlockAndWait:function()
 {
-        // TRANSLATE: dot syntax
-        [self assert:0 equals:([CPFetchRequest fetchRequestWithEntityName:@"FetchedItem"].fetchBatchSize) || 0];
+        [self assert:0 equals:[[CPFetchRequest fetchRequestWithEntityName:@"FetchedItem"] fetchBatchSize]];
         var found = [context executeFetchRequest:[self batchedRequest] error:nil];
         [self assert:100 equals:[found count]];
         [self assert:0 equals:([[context registeredObjects] count]) || 0];
@@ -1509,7 +1516,7 @@ function LifecycleTestModel()
 - (void)testABatchedFetchKeepsItsPredicateLimitAndOffset
 {
     var url = nil;
-    var coordinator = [self coordinatorWithItems:[self hundredNames] url:@ref(url)];
+    var coordinator = [self coordinatorOfType:CDRowCacheTestStoreType withItems:[self hundredNames] url:@ref(url)];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [context setPersistentStoreCoordinator:coordinator];
     [context performBlockAndWait:function()
@@ -1539,7 +1546,7 @@ function LifecycleTestModel()
 - (void)testABatchedFetchIncludesPendingChanges
 {
     var url = nil;
-    var coordinator = [self coordinatorWithItems:[self hundredNames] url:@ref(url)];
+    var coordinator = [self coordinatorOfType:CDRowCacheTestStoreType withItems:[self hundredNames] url:@ref(url)];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [context setPersistentStoreCoordinator:coordinator];
     [context performBlockAndWait:function()
@@ -1555,10 +1562,10 @@ function LifecycleTestModel()
 
 /* A batched fetch that does not return faults realizes each batch as it
    is read. */
-- (void)later_testABatchedFetchRealizesABatchWhenAskedTo
+- (void)testABatchedFetchRealizesABatchWhenAskedTo
 {
     var url = nil;
-    var coordinator = [self coordinatorWithItems:[self hundredNames] url:@ref(url)];
+    var coordinator = [self coordinatorOfType:CDRowCacheTestStoreType withItems:[self hundredNames] url:@ref(url)];
     var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPPrivateQueueConcurrencyType];
     [context setPersistentStoreCoordinator:coordinator];
     [context performBlockAndWait:function()

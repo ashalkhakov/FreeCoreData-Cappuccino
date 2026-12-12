@@ -35,6 +35,7 @@
 @import "CPPersistentStoreCoordinator.j"
 @import "CPManagedObject.j"
 @import "CPMergePolicy.j"
+@import "CDBatchFaultingArray.j"
 
 @class CDSaveInFlight
 
@@ -1628,11 +1629,30 @@ function CDStoreServesObjectID(store, objectID)
               !storeShapes))
         {
             var store = affectedStores[0],
-                passed = [store executeRequest:fetchRequest withContext:self error:error];
+                readsRows = [store respondsToSelector:@selector(_rowsForObjectIDs:)] &&
+                            [store respondsToSelector:@selector(_writeGeneration)];
+
+            /* With a batch size, only the IDs now: an object is registered, and
+               the rows of its batch read, when it or another of its batch is
+               first asked for, as on Apple. */
+            if (resultType === CPManagedObjectResultType && [fetchRequest fetchBatchSize] > 0 && readsRows)
+            {
+                var identities = [fetchRequest copy],
+                    objectIDs;
+
+                [identities setResultType:CPManagedObjectIDResultType];
+                objectIDs = [store executeRequest:identities withContext:self error:error];
+
+                if (objectIDs == nil)
+                    return nil;
+
+                return [[CDBatchFaultingArray alloc] initWithObjectIDs:objectIDs store:store context:self request:fetchRequest];
+            }
+
+            var passed = [store executeRequest:fetchRequest withContext:self error:error];
 
             /* The rows of the faults found, read now in one go rather
-               than one each as they are first read.  (A fetch batch size
-               is not honoured: every object is registered at once.) */
+               than one each as they are first read. */
             if (passed != nil && resultType === CPManagedObjectResultType && [fetchRequest includesPropertyValues])
                 [self _prefetchRowsForObjects:passed fromStore:store];
 

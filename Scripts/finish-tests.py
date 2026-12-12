@@ -65,15 +65,41 @@ finish("CPPendingChangesFetchTest.j", [
 ])
 
 # About memory (what an object and its context let go of, what observes a
-# fetched object) and about a fetch read in batches, which the port has not.
+# fetched object).  A fetch is read in batches from a store that reads many
+# rows in one go, as FreeCoreData's SQLite store does: the store these run
+# on, the JSON one, is atomic, so the tests of batches get such a store.
+BATCHED = ("RegistersAnObjectsBatchWhenItIsAskedFor", "KeepsItsPredicateLimitAndOffset",
+           "IncludesPendingChanges", "RealizesABatchWhenAskedTo")
 finish("CPManagedObjectLifecycleTest.j", [
     ("- (void)test" + name, None, "- (void)later_test" + name) for name in (
         "AnObjectAndItsContextLetGoOfWhatTheyHeld",
         "AContextThatRelatedObjectsIsLetGoOf",
         "AFetchedObjectIsNotObserved",
-        "ABatchedFetchRegistersAnObjectsBatchWhenItIsAskedFor",
-        "ABatchedFetchRealizesABatchWhenAskedTo",
     )
+] + [
+    ('@import "CDTestSupport.j"\n', None, '@import "CDTestSupport.j"\n@import "CDRowCacheTestStore.j"\n'),
+    ("- coordinatorWithItems:names url:(@ref)urlOut\n{\n", None,
+     """- coordinatorWithItems:names url:(@ref)urlOut
+{
+    return [self coordinatorOfType:CDJSONStoreType withItems:names url:urlOut];
+}
+
+/* Hand-added: the same on a store of another type. */
+- coordinatorOfType:type withItems:names url:(@ref)urlOut
+{
+    [CPPersistentStoreCoordinator registerStoreClass:[CDRowCacheTestStore class] forStoreType:CDRowCacheTestStoreType];
+"""),
+    ('@"fetched-%@.sqlite", [[CPProcessInfo processInfo] globallyUniqueString]]]];\n    var error = nil;\n    [self assertNotNull:[coordinator addPersistentStoreWithType:CDJSONStoreType', None,
+     '@"fetched-%@.sqlite", [[CPProcessInfo processInfo] globallyUniqueString]]]];\n    var error = nil;\n    [self assertNotNull:[coordinator addPersistentStoreWithType:type'),
+    ("        // TRANSLATE: dot syntax\n        [self assert:0 equals:([CPFetchRequest fetchRequestWithEntityName:@\"FetchedItem\"].fetchBatchSize) || 0];", None,
+     "        [self assert:0 equals:[[CPFetchRequest fetchRequestWithEntityName:@\"FetchedItem\"] fetchBatchSize]];"),
+] + [
+    ("- (void)testABatchedFetch" + name, "url:@ref(url)];",
+     "- (void)testABatchedFetch" + name + """
+{
+    var url = nil;
+    var coordinator = [self coordinatorOfType:CDRowCacheTestStoreType withItems:[self hundredNames] """)
+    for name in BATCHED
 ])
 
 # About a SQLite column.

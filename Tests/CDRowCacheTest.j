@@ -3,76 +3,7 @@
 
 @import "../CoreData/CoreData.j"
 @import "CDTestSupport.j"
-@import "MemoryIncrementalStore.j"
-
-CDRowCacheTestStoreType = @"CDRowCacheTestStore";
-
-/* A store that reads many rows in one go, as FreeCoreData's SQLite store
-   does and a remote store will: the two methods the context asks for,
-   -_rowsForObjectIDs: and -_writeGeneration, over MemoryIncrementalStore.
-   Its rows are the coordinator's row cache's to keep. */
-@implementation CDRowCacheTestStore : MemoryIncrementalStore
-{
-    int _generation;
-    int rowsReadInOneGo @accessors;
-}
-
-+ (CPString)type
-{
-    return CDRowCacheTestStoreType;
-}
-
-- (CPString)type
-{
-    return CDRowCacheTestStoreType;
-}
-
-- (BOOL)loadMetadata:(@ref)error
-{
-    [super loadMetadata:error];
-
-    var metadata = [[self metadata] mutableCopy];
-
-    [metadata setObject:CDRowCacheTestStoreType forKey:CPStoreTypeKey];
-    [self setMetadata:metadata];
-
-    return YES;
-}
-
-- (int)_writeGeneration
-{
-    return _generation || 0;
-}
-
-- (CDValueMap)_rowsForObjectIDs:(CPArray)objectIDs
-{
-    var rows = [CDValueMap map],
-        asked = [self newValuesCallCount];
-
-    for (var index = 0; index < objectIDs.length; index++)
-    {
-        var row = [self newValuesForObjectWithID:objectIDs[index] withContext:nil error:nil];
-
-        if (row != nil)
-            [rows setObject:row forKey:objectIDs[index]];
-    }
-
-    /* Counted apart from the rows asked for one at a time. */
-    [self setNewValuesCallCount:asked];
-    rowsReadInOneGo = (rowsReadInOneGo || 0) + objectIDs.length;
-
-    return rows;
-}
-
-- (id)executeRequest:(CPPersistentStoreRequest)request withContext:(CPManagedObjectContext)context error:(@ref)error
-{
-    if ([request requestType] == CPSaveRequestType)
-        _generation = (_generation || 0) + 1;
-
-    return [super executeRequest:request withContext:context error:error];
-}
-
-@end
+@import "CDRowCacheTestStore.j"
 
 /* The coordinator's row cache (CoreData/CDRowCache.j): the class by
    itself, and then a context filling its faults from it. */

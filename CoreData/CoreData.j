@@ -44,6 +44,7 @@
 @import "CPOrderedSet.j"
 @import "CDObjectConstants.j"
 @import "CPMergePolicy.j"
+@import "CDBatchFaultingArray.j"
 @import "CPManagedObject.j"
 @import "CPManagedObjectContext.j"
 @import "CPPersistentStoreDescription.j"
