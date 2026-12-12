@@ -51,6 +51,11 @@ finish("CPIncrementalStoreTest.j", [
      "- (void)foundation_testDataReferenceObjectURIUsesDescription"),
 ])
 
+finish("CPFetchedResultsControllerTest.j", [
+    ("    CPUInteger indexes[2] = {section, row};", None,
+     "    var indexes = [section, row];"),
+])
+
 # Cappuccino names the aggregate functions with their colon, as Apple does
 # (the file adds it on Apple only: gnustep-base takes them without).
 finish("CPPendingChangesFetchTest.j", [

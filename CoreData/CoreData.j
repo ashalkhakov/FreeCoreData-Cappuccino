@@ -50,3 +50,4 @@
 @import "CPPersistentContainer.j"
 @import "CDAsynchronousSave.j"
 @import "CDAwaitedValues.j"
+@import "CPFetchedResultsController.j"

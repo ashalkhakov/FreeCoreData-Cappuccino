@@ -17,7 +17,7 @@ for name in ManagedObjectContext CountAndExistingObject PersistentStoreCoordinat
 done
 for name in ManagedObjectPredicate IncrementalStore IncrementalStoreNode \
     PersistentStoreCoordinatorTypeMismatch ManagedObjectValidation MergePolicy \
-    ManagedObjectContextUndo; do
+    ManagedObjectContextUndo FetchedResultsController; do
     translate "NS${name}Tests.m" "CP${name}Test.j"
 done
 translate MemoryIncrementalStore.m MemoryIncrementalStore.j
