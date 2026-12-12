@@ -10,6 +10,12 @@ yet. `docs/DESIGN.md` has what is done and the order of the rest.
 [ODataKit for Cappuccino](https://github.com/ashalkhakov/ODataKit-Cappuccino)
 is a store over an OData v4 service built on it.
 
+![Notes, the sample application: folders, their notes and a note's text](docs/images/notes.png)
+
+[Examples/Notes](Examples/Notes) is the application in the picture: a
+XIB's window, a compiled model, generated classes, and the notes kept in
+the browser's IndexedDB.
+
 ## How it relates to FreeCoreData
 
 Each file in `CoreData/` is the translation of the file of the same name in

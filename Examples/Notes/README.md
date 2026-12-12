@@ -3,6 +3,8 @@
 A small application on FreeCoreData for Cappuccino: folders of notes, kept
 in the browser's IndexedDB. Reload the page and they are still there.
 
+![Notes in a browser](../../docs/images/notes.png)
+
 ```sh
 Scripts/use-local-foundation.sh      # once, from the repository's root
 Examples/Notes/setup.sh              # builds the framework, fills Frameworks/
