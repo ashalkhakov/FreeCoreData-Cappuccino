@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Foundation with the fixes this framework needs, from the commit of
+      # the fork's `patched` branch that Cappuccino.pin names.
+      - id: pin
+        run: echo "commit=$(cat Cappuccino.pin)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ashalkhakov/cappuccino
+          ref: ${{ steps.pin.outputs.commit }}
+          path: Cappuccino-fork
+
+      - run: Scripts/use-local-foundation.sh Cappuccino-fork
+
+      - name: Tests
+        run: Scripts/run-tests.sh -v
