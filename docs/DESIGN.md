@@ -87,8 +87,7 @@
    loaded again, the notes still there).
 7. **Continuous integration** (`.github/workflows/tests.yml`: Foundation
    built from the fork at `Cappuccino.pin`, then every test file under
-   Node; its steps were run in a clean clone, not yet on GitHub, the
-   repository having no remote), and the differences listed below kept
+   Node; its steps were first run in a clean clone), and the differences listed below kept
    complete.
 
 ## Roles and objects

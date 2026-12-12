@@ -1,11 +1,14 @@
 # FreeCoreData for Cappuccino
 
 Core Data for [Cappuccino](https://www.cappuccino.dev) applications: a
-translation of [FreeCoreData](https://github.com/ashalkhakov/gnustep-coredata),
+translation of [FreeCoreData](https://github.com/ashalkhakov/FreeCoreData),
 the GNUstep port of Apple's Core Data, into Objective-J.
 
-It is at its beginning. What is here today is the build, the test runner
-and the first class; `docs/DESIGN.md` has the plan and the order of work.
+The model, contexts, the coordinator and the stores are here, with
+FreeCoreData's tests translated alongside; the AppKit controllers are not
+yet. `docs/DESIGN.md` has what is done and the order of the rest.
+[ODataKit for Cappuccino](https://github.com/ashalkhakov/ODataKit-Cappuccino)
+is a store over an OData v4 service built on it.
 
 ## How it relates to FreeCoreData
 
@@ -109,7 +112,9 @@ Both work with every store, at once with those that answer at once.
 
 ```sh
 npm install
-Scripts/use-local-foundation.sh   # while Cappuccino's fixes are unreleased, see docs/DESIGN.md
+git clone -b patched https://github.com/ashalkhakov/cappuccino ../Cappuccino-fork
+git -C ../Cappuccino-fork checkout "$(cat Cappuccino.pin)"
+Scripts/use-local-foundation.sh   # Foundation with fixes Cappuccino has not released, see docs/DESIGN.md
 npx jake test      # the tests, under Node
 npx jake release   # the framework, in $CAPP_BUILD or Build/
 ```
