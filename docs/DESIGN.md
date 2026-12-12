@@ -22,7 +22,7 @@
 |---|---|
 | Model descriptions, object ID, managed object, context, coordinator, merge policies, undo, the fetch overlay and shaping | translated |
 | Atomic store, in-memory store, incremental store, its node, the row cache | translated |
-| Fetched results controller, asynchronous fetch, derived and transformable attributes | translated, second pass |
+| Fetched results controller, fetch request expression, a fetch read in batches, asynchronous fetch, derived and transformable attributes | translated (the expression is the framework's own: Cappuccino's Foundation has none, nor `FETCH(...)` in a predicate's format) |
 | Threads, locks, queues | one thread: blocks run in place, the end of an event is the run loop's |
 | Compact rows, weak registration | plain JavaScript objects, strong references |
 | XML store | `CDJSONPersistentStore` (`CDJSONStoreType`): an atomic store that keeps one JSON document in localStorage, or in a file under Node |
@@ -56,9 +56,11 @@
    policies. FreeCoreData's suites for them pass, translated by
    `Scripts/translate-tests.sh`. An asynchronous fetch
    (`CPAsynchronousFetchRequest`, Apple's own form of a fetch that
-   answers later) runs as a block of the context's. Not here yet:
-   migration, persistent history, batch requests, a fetch read in
-   batches.
+   answers later) runs as a block of the context's. A fetch with a
+   `fetchBatchSize` is read a batch at a time (`CDBatchFaultingArray`)
+   from a store that reads many rows in one go, and
+   `CPFetchRequestExpression` is the expression that fetches. Not here
+   yet: migration, persistent history, batch requests.
 4. **Incremental store** (done): its interface, tested with the
    translation of `MemoryIncrementalStore`, and the coordinator's row
    cache (`CDRowCache`), which keeps the rows of a store that reads many
@@ -79,8 +81,11 @@
    a test says; `Tests/CDAsynchronousStoreTest.j` uses it. The OData
    client is a repository of its own (ODataKit is LGPL), on this one.
 6. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
-   nib2cib's attributes for them, the fetched results controller, one of
-   FreeCoreData's examples as the demonstration.
+   nib2cib's attributes for them, one of FreeCoreData's examples as the
+   demonstration. The fetched results controller
+   (`CPFetchedResultsController`, with FreeCoreData's tests of it) is
+   translated: it needs no AppKit, a table's or a collection view's data
+   source is its delegate.
    `Examples/Notes` is a first application: a XIB's window, a compiled
    model, generated classes, the IndexedDB store through a container,
    undo. It was run in Chromium (store opened, notes added, the page
@@ -269,6 +274,48 @@ each main object as it is translated.
   FreeCoreData classes wrote.
 - **Collaborates with** `CPKeyedUnarchiver`, whose delegate it is.
 
+### CPFetchedResultsController — coordinator
+
+- **Knows** its fetch request, context, section key path and delegate;
+  the objects its fetch found, in the request's order, and their
+  sections (`CPFetchedResultsSection`, an information holder: a name, an
+  index title, its objects).
+- **Decides** whether a changed object belongs to its fetch (the
+  request's entity and predicate), where it stands (the sort
+  descriptors), which section it is in (runs of one name), a section's
+  index title unless the delegate has one, and what each change of the
+  context comes to: an insertion, a deletion, a move or an update, of an
+  object or of a section.
+- **Does** the fetch, and follow the context's changes from then on
+  until told to stop, telling its delegate of each once it is in its new
+  state.
+- **Collaborates with** the context (its fetch, its
+  objects-did-change notification), the fetch request, its delegate.
+
+### CDBatchFaultingArray — structurer
+
+- **Knows** the IDs a fetch with a batch size found, in order, its
+  context, store and request, and the objects of the batches read so
+  far.
+- **Decides** which batch an index is in, and where an object is by its
+  ID, without reading a batch.
+- **Does** register a batch's objects in the context when one of them is
+  first asked for, have their rows read in one go, and have the context
+  apply the request's options to that batch.
+- **Collaborates with** the context, which makes it of a store's answer
+  and finalizes its batches; the store, through the context's prefetch.
+
+### CPFetchRequestExpression — service provider
+
+- **Knows** the expression that answers a fetch request, the one that
+  answers a context, and whether only the count is asked for.
+- **Decides** whether it is equal to another, and how it is written
+  (`FETCH(request, context, NO)`).
+- **Does** evaluate both and answer with what the context fetches, or
+  counts.
+- **Collaborates with** `CPExpression`, whose subclass it is, the
+  context and the fetch request.
+
 ### CPOrderedSet — structurer
 
 - **Knows** its members in order, each once: the value of an ordered
@@ -358,6 +405,34 @@ each main object as it is translated.
 - Subquery, set and conditional expressions in a compiled model are not
   read yet (`CDModelUnarchiver` knows the forms FreeCoreData's tests and
   fixtures use).
+
+- `CPFetchedResultsController` has `-stopObserving`, which does what
+  FreeCoreData's `-dealloc` does: nothing is deallocated here and the
+  notification centre holds its observers, so a controller that has
+  fetched follows its context, and is kept, until it is told to stop. Its
+  lookup tables are `CDValueMap`s, keyed by the object.
+- `CDBatchFaultingArray` is a JavaScript array of its class
+  (a subclass of `_CPJavaScriptArray`), not an array class of its own
+  with a C array behind it: an array is read as JavaScript's here
+  (`found[15]`, `.length`, Foundation's methods over both). A member is
+  a property that reads its batch when first asked for and is a plain
+  member after; `-count` and `-objectAtIndex:` are the superclass's. A
+  copy of it, and any method of Foundation's that goes over the members
+  (`-indexOfObjectIdenticalTo:`, an enumerator), reads every batch. As
+  in FreeCoreData only a store that reads many rows in one go
+  (`-_rowsForObjectIDs:`, `-_writeGeneration`) is read in batches: an
+  atomic store's fetch, and one with changes pending, registers every
+  object at once. FreeCoreData's tests of batches therefore run on such
+  a store (`Tests/CDRowCacheTestStore.j`), not on the JSON store the
+  rest of their suite runs on.
+- `CPFetchRequestExpression` is the expression, where FreeCoreData's is
+  the name Core Data gives to one Foundation makes
+  (`+[NSExpression expressionForFetch:context:countOnly:]`, GNUstep's):
+  Cappuccino's Foundation has none. It evaluates, compares, describes
+  and archives itself (a Cappuccino archive, with keys of its own).
+  `FETCH(...)` is not read in a predicate's format, and none is read
+  from a compiled mapping model: there is no migration yet, which is
+  what uses it.
 
 ## What is owed by Cappuccino
 
