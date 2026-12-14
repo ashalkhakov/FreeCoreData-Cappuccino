@@ -8,6 +8,10 @@
 	<string>Notes</string>
 	<key>CPBundleVersion</key>
 	<string>1.0</string>
+	<key>CPManagedObjectModels</key>
+	<array>
+		<string>Notes.momd</string>
+	</array>
 	<key>CPHumanReadableCopyright</key>
 	<string>A sample of FreeCoreData for Cappuccino. MIT licence.</string>
 </dict>

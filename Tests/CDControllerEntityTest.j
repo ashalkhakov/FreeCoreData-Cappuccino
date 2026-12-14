@@ -524,6 +524,44 @@
     [self assert:[@"Linus"] equals:[[controller selectedObjects] valueForKey:@"name"]];
 }
 
+/* An object deleted is told of as deleted, and as updated too when the
+   deletion changed it (its relationships are emptied, at the save as
+   well): it does not come back. */
+- (void)testAnObjectDeletedAndChangedIsNotAddedAgain
+{
+    [self havePeople];
+
+    var controller = [self fetchedPeopleController],
+        ada = [controller arrangedObjects][0],
+        grace = [controller arrangedObjects][1];
+
+    [grace setValue:ada forKey:@"manager"];
+    [self assertTrue:[context save:nil]];
+
+    [controller setSelectionIndex:0];
+    [controller remove:nil];
+    [self endEvent];
+    [self assert:[@"Grace", @"Linus"] equals:[self namesIn:controller]];
+
+    /* the save tells of it once more, as updated: it has no context then */
+    [self assertTrue:[context save:nil]];
+    [self endEvent];
+    [self assert:[@"Grace", @"Linus"] equals:[self namesIn:controller]];
+
+    /* nor one that was no member, changed to match and deleted at once */
+    [controller setFetchPredicate:[CPPredicate predicateWithFormat:@"age > 60"]];
+    [self turn];
+    [self assert:[@"Grace"] equals:[self namesIn:controller]];
+
+    var linus = [[context executeFetchRequest:[CPFetchRequest fetchRequestWithEntityName:@"Person"] error:nil]
+        filteredArrayUsingPredicate:[CPPredicate predicateWithFormat:@"name == 'Linus'"]][0];
+
+    [linus setValue:70 forKey:@"age"];
+    [context deleteObject:linus];
+    [self endEvent];
+    [self assert:[@"Grace"] equals:[self namesIn:controller]];
+}
+
 - (void)testUpdatedObjectsComeAndGoWithTheFetchPredicate
 {
     [self havePeople];

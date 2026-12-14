@@ -310,11 +310,17 @@ CDControllerWrapMethod = function(/* Class */ aClass, /* SEL */ aSelector, /* (I
 {
 }
 
+/* Whether an object the context tells of belongs in the content.  Not
+   one that is deleted or has left the context: a deletion that changes
+   the object (its relationships are emptied, at the save too) is told
+   of as an update as well, after the object is gone. */
 - (BOOL)_isFollowedEntity:(CPEntityDescription)entity object:(id)object
 {
     var predicate = [self fetchPredicate];
 
     return [object respondsToSelector:@selector(entity)]
+        && ![object isDeleted]
+        && [object managedObjectContext] != nil
         && [[object entity] isKindOfEntity:entity]
         && (predicate == nil || [predicate evaluateWithObject:object]);
 }

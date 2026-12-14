@@ -38,7 +38,7 @@
                             <menuItem title="New Folder" keyEquivalent="N" id="84">
                                 <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
                                 <connections>
-                                    <action selector="addFolder:" target="450" id="374"/>
+                                    <action selector="add:" target="folders-controller" id="374"/>
                                 </connections>
                             </menuItem>
                         </items>
@@ -97,12 +97,11 @@
                                             <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
                                         </textFieldCell>
                                         <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
+                                        <connections>
+                                            <binding destination="folders-controller" name="value" keyPath="arrangedObjects.name" id="folders-name-value"/>
+                                        </connections>
                                     </tableColumn>
                                     </tableColumns>
-                                    <connections>
-                                        <outlet property="dataSource" destination="450" id="folders-ds"/>
-                                        <outlet property="delegate" destination="450" id="folders-dl"/>
-                                    </connections>
                                 </tableView>
                             </subviews>
                         </clipView>
@@ -127,7 +126,7 @@
                             <font key="font" metaFont="system"/>
                         </buttonCell>
                         <connections>
-                            <action selector="addFolder:" target="450" id="add-folder-action"/>
+                            <action selector="add:" target="folders-controller" id="add-folder-action"/>
                         </connections>
                     </button>
                     <button verticalHuggingPriority="750" fixedFrame="YES" id="remove-folder">
@@ -138,7 +137,8 @@
                             <font key="font" metaFont="system"/>
                         </buttonCell>
                         <connections>
-                            <action selector="removeFolder:" target="450" id="remove-folder-action"/>
+                            <action selector="remove:" target="folders-controller" id="remove-folder-action"/>
+                            <binding destination="folders-controller" name="enabled" keyPath="canRemove" id="remove-folder-enabled"/>
                         </connections>
                     </button>
                     <searchField verticalHuggingPriority="750" fixedFrame="YES" textCompletion="NO" id="search">
@@ -178,6 +178,9 @@
                                             <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
                                         </textFieldCell>
                                         <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
+                                        <connections>
+                                            <binding destination="notes-controller" name="value" keyPath="arrangedObjects.title" id="notes-title-value"/>
+                                        </connections>
                                     </tableColumn>
                                     <tableColumn identifier="modified" width="120" minWidth="40" maxWidth="1000" id="notes-modified">
                                         <tableHeaderCell key="headerCell" lineBreakMode="truncatingTail" borderStyle="border" title="Changed">
@@ -190,12 +193,11 @@
                                             <color key="backgroundColor" name="controlBackgroundColor" catalog="System" colorSpace="catalog"/>
                                         </textFieldCell>
                                         <tableColumnResizingMask key="resizingMask" resizeWithTable="YES" userResizable="YES"/>
+                                        <connections>
+                                            <binding destination="notes-controller" name="value" keyPath="arrangedObjects.modifiedDescription" id="notes-modified-value"/>
+                                        </connections>
                                     </tableColumn>
                                     </tableColumns>
-                                    <connections>
-                                        <outlet property="dataSource" destination="450" id="notes-ds"/>
-                                        <outlet property="delegate" destination="450" id="notes-dl"/>
-                                    </connections>
                                 </tableView>
                             </subviews>
                         </clipView>
@@ -231,7 +233,8 @@
                             <font key="font" metaFont="system"/>
                         </buttonCell>
                         <connections>
-                            <action selector="removeNote:" target="450" id="remove-note-action"/>
+                            <action selector="remove:" target="notes-controller" id="remove-note-action"/>
+                            <binding destination="notes-controller" name="enabled" keyPath="canRemove" id="remove-note-enabled"/>
                         </connections>
                     </button>
                     <textField verticalHuggingPriority="750" fixedFrame="YES" id="title">
@@ -243,7 +246,8 @@
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                         </textFieldCell>
                         <connections>
-                            <action selector="titleChanged:" target="450" id="title-action"/>
+                            <binding destination="notes-controller" name="value" keyPath="selection.title" id="title-value"/>
+                            <binding destination="notes-controller" name="enabled" keyPath="canRemove" id="title-enabled"/>
                         </connections>
                     </textField>
                     <textField verticalHuggingPriority="750" fixedFrame="YES" id="text">
@@ -255,7 +259,8 @@
                             <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                         </textFieldCell>
                         <connections>
-                            <action selector="textChanged:" target="450" id="text-action"/>
+                            <binding destination="notes-controller" name="value" keyPath="selection.text" id="text-value"/>
+                            <binding destination="notes-controller" name="enabled" keyPath="canRemove" id="text-enabled"/>
                         </connections>
                     </textField>
                     <button verticalHuggingPriority="750" fixedFrame="YES" id="undo">
@@ -292,14 +297,23 @@
                 </subviews>
             </view>
         </window>
+        <arrayController mode="entity" entityName="Folder" automaticallyPreparesContent="YES" automaticallyRearrangesObjects="YES" id="folders-controller" userLabel="Folders">
+            <connections>
+                <binding destination="450" name="managedObjectContext" keyPath="managedObjectContext" id="folders-context"/>
+            </connections>
+        </arrayController>
+        <arrayController mode="entity" entityName="Note" automaticallyPreparesContent="YES" automaticallyRearrangesObjects="YES" id="notes-controller" userLabel="Notes">
+            <connections>
+                <binding destination="450" name="managedObjectContext" keyPath="managedObjectContext" id="notes-context"/>
+            </connections>
+        </arrayController>
         <customObject id="450" customClass="AppController">
             <connections>
                 <outlet property="theWindow" destination="371" id="o-window"/>
-                <outlet property="foldersTable" destination="folders-table" id="o-folders"/>
-                <outlet property="notesTable" destination="notes-table" id="o-notes"/>
+                <outlet property="foldersController" destination="folders-controller" id="o-folders"/>
+                <outlet property="notesController" destination="notes-controller" id="o-notes"/>
                 <outlet property="searchField" destination="search" id="o-search"/>
                 <outlet property="titleField" destination="title" id="o-title"/>
-                <outlet property="textField" destination="text" id="o-text"/>
                 <outlet property="statusLabel" destination="status" id="o-status"/>
             </connections>
         </customObject>

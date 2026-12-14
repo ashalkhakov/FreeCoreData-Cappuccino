@@ -19,14 +19,16 @@
     return folder;
 }
 
-/* Every folder, by name. */
-+ (CPArray)foldersInContext:(CPManagedObjectContext)context
+/* Whether there is a folder at all. */
++ (BOOL)hasFoldersInContext:(CPManagedObjectContext)context
 {
-    var request = [self fetchRequest];
+    return [context countForFetchRequest:[self fetchRequest] error:nil] > 0;
+}
 
-    [request setSortDescriptors:[[CPSortDescriptor sortDescriptorWithKey:@"name" ascending:YES selector:@selector(caseInsensitiveCompare:)]]];
-
-    return [context executeFetchRequest:request error:nil] || [];
+/* The order folders are listed in: by name. */
++ (CPArray)sortDescriptors
+{
+    return [[CPSortDescriptor sortDescriptorWithKey:@"name" ascending:YES selector:@selector(caseInsensitiveCompare:)]];
 }
 
 - (NTNote)addNoteTitled:(CPString)title
@@ -35,33 +37,8 @@
 
     [note setTitle:title];
     [note setFolder:self];
-    [note touch];
 
     return note;
-}
-
-/* Its notes with the words in their title or text (all of them for no
-   words), the one changed last first: a fetch, as it would be of a store
-   of any size. */
-- (CPArray)notesMatching:(CPString)words
-{
-    var request = [NTNote fetchRequest],
-        predicate = [CPPredicate predicateWithFormat:@"folder == %@", self];
-
-    if ([words length] > 0)
-        predicate = [CPCompoundPredicate andPredicateWithSubpredicates:[predicate,
-            [CPPredicate predicateWithFormat:@"title CONTAINS[cd] %@ OR text CONTAINS[cd] %@", words, words]]];
-
-    [request setPredicate:predicate];
-    [request setSortDescriptors:[[CPSortDescriptor sortDescriptorWithKey:@"modified" ascending:NO]]];
-
-    return [[self managedObjectContext] executeFetchRequest:request error:nil] || [];
-}
-
-/* A folder goes with its notes (the model's cascade). */
-- (void)remove
-{
-    [[self managedObjectContext] deleteObject:self];
 }
 
 @end
