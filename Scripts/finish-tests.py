@@ -158,11 +158,16 @@ with open("CPBatchRequestTest.j") as file:
 with open("CPBatchRequestTest.j", "w") as file:
     file.write(re.sub(r"(?<=var )delete\b|(?<=\[)delete\b|(?<=executeRequest:)delete\b", "deletion", text))
 
-# Two coordinators on one database do not see each other's saves: an atomic
-# store is read whole when it is added.
+# Two coordinators on one database: the second's store reads what the first
+# wrote from the database, which answers in turns of its own - the test
+# waits for them where FreeCoreData's SQLite store reads the file at once.
 finish("CPPersistentHistoryTest.j", [
-    ("- (void)testTwoStacksOnOneFileSyncThroughHistory", None,
-     "- (void)fileStore_testTwoStacksOnOneFileSyncThroughHistory"),
+    ("    /* The reader has not heard about it... */", None,
+     """    /* Hand-added: the database answers the writer, and then the reader. */
+    var readerStore = [[[self psc] persistentStores] objectAtIndex:0];
+    [self assertTrue:CDIDBWaitFor(function() { return [readerStore _lastHistoryTransactionNumber] == 2; })];
+
+    /* The reader has not heard about it... */"""),
 ])
 
 

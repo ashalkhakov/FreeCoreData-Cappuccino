@@ -71,11 +71,16 @@ CDIDBTestStoreType = @"IndexedDBTest";
 
 + (BOOL)_readDatabaseAtURL:(CPURL)url
 {
+    return [self _readDatabaseAtURL:url options:nil];
+}
+
++ (BOOL)_readDatabaseAtURL:(CPURL)url options:(CPDictionary)options
+{
     var answered = NO,
         failure = nil;
 
     CDIDBSettle();
-    [self _prepareStoreAtURL:url options:nil completionHandler:function(error)
+    [self _prepareStoreAtURL:url options:options completionHandler:function(error)
     {
         failure = error;
         answered = YES;
@@ -96,7 +101,7 @@ CDIDBTestStoreType = @"IndexedDBTest";
 
 - (id)initWithPersistentStoreCoordinator:(CPPersistentStoreCoordinator)coordinator configurationName:(CPString)configurationName URL:(CPURL)url options:(CPDictionary)options
 {
-    [[self class] _readDatabaseAtURL:url];
+    [[self class] _readDatabaseAtURL:url options:options];
 
     return [super initWithPersistentStoreCoordinator:coordinator configurationName:configurationName URL:url options:options];
 }

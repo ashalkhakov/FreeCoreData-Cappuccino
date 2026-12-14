@@ -128,7 +128,12 @@ var container = [[CPPersistentContainer alloc] initWithName:@"Notes"];   // Note
 `-save:` answers when the objects in memory are saved, and what it
 changed is written to the database after it;
 `CDIndexedDBStoreDidFailToWriteNotification` says when that could not be
-done. A small store may also be a `CDJSONStoreType` one, added like the
+done. Added with `CPPersistentHistoryTrackingKey` the store keeps a
+persistent history and shares its database: another coordinator in the
+page, or the same application in another tab, reads what this one wrote
+and posts `CPPersistentStoreRemoteChangeNotification` (with
+`CPPersistentStoreRemoteChangeNotificationPostOptionKey`), after which
+its history says what changed. A small store may also be a `CDJSONStoreType` one, added like the
 in-memory store with a URL: one JSON document in the browser's local
 storage, written whole by each save.
 

@@ -588,7 +588,7 @@ function CDWaitFor(timeout, condition)
    independent stack (its own coordinator, its own context) on the SAME
    store file, whose saves the first stack replays via the canonical
    token-anchored, author-filtered history fetch. */
-- (void)fileStore_testTwoStacksOnOneFileSyncThroughHistory
+- (void)testTwoStacksOnOneFileSyncThroughHistory
 {
     /* Arbitrated on macOS: without this, the final assertion reads the
        OLD value.  Apple caches fetched rows per coordinator, and a
@@ -631,6 +631,10 @@ function CDWaitFor(timeout, condition)
     [self assert:[writerNote valueForKey:@"text"] equals:@"v1"];
     [writerNote setValue:@"v2" forKey:@"text"];
     [self assertTrue:[writerCtx save:@ref(err)]];
+
+    /* Hand-added: the database answers the writer, and then the reader. */
+    var readerStore = [[[self psc] persistentStores] objectAtIndex:0];
+    [self assertTrue:CDIDBWaitFor(function() { return [readerStore _lastHistoryTransactionNumber] == 2; })];
 
     /* The reader has not heard about it... */
     [self assert:[note valueForKey:@"text"] equals:@"v1"];

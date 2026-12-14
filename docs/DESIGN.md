@@ -29,7 +29,7 @@
 | SQLite store | `CDIndexedDBPersistentStore` (`CDIndexedDBStoreType`), the store nobody named a type for: an atomic store read whole from the browser's IndexedDB when it is added, and written, what each save changed, after the save |
 | Persistent container, store description | translated; `-[CPPersistentStoreCoordinator addPersistentStoreWithDescription:completionHandler:]` adds a store as FreeCoreData's does, and a store that takes its time when it has answered |
 | Batch requests (insert, update, delete) and their results | translated; the context hands them to an incremental store, as FreeCoreData's does, and to `CDIndexedDBPersistentStore`, which does them on its nodes where the SQLite store does them in SQL. The other stores refuse them, as FreeCoreData's do |
-| Persistent history (token, change, transaction, change request, `NSPersistentHistoryTrackingKey`, the remote change notification) | translated; recorded by `CDIndexedDBPersistentStore` and kept in its database |
+| Persistent history (token, change, transaction, change request, `NSPersistentHistoryTrackingKey`, the remote change notification) | translated; recorded by `CDIndexedDBPersistentStore` and kept in its database, which the stacks that keep a history share: two coordinators in a page, two tabs of an origin |
 | External data (`allowsExternalBinaryDataStorage`, `CDExternalDataStore`) | the attribute's flag is kept and hashed; its data stays with its object: a browser has no files |
 | Mapping model, entity and property mappings, migration policy, migration manager, the fetch request expression, the inferred mapping model, automatic migration when a store is added | translated; the model a store was written with and a mapping model of one's own are looked for in the bundles (`CPManagedObjectModels`, `CPMappingModels` in the Info.plist), and the store keeps its model for when no bundle has it |
 | SQL backends | not yet |
@@ -106,6 +106,11 @@
    source's transactions under their own numbers, their changes naming
    the destination's entities and objects, and a transaction that marks
    the migration.
+   A database is shared by the stores that keep a history on it - another
+   coordinator's in the page, another tab's (the store's card says how) -
+   which is what FreeCoreData's test of two stacks on one file asks for,
+   and what `Tests/CDIndexedDBSharedDatabaseTest.j` asks of two stacks in
+   one page.
 7. **AppKit** (done):
    `CPObjectController` and `CPArrayController` with an entity
    (`CoreData/CPObjectController+CoreData.j`,
@@ -319,13 +324,20 @@ each main object as it is translated.
   When it tracks history, its transactions too: each one's number, time,
   author and context name, and its changes (the object, the kind of
   change, the properties updated, a deleted object's tombstone), and how
-  far the numbers have got.
+  far the numbers have got. Then it shares its database with the other
+  stacks on it, and knows which of its transactions the database has,
+  which are still to be written, how far the database's numbers had got
+  when it last looked, and which rows it is itself still writing.
 - **Decides** nothing of the objects a context saves: it is the JSON
   store with its document kept as records, one an object. It does decide
   which nodes a batch request is of (its entity, its
   predicate over the node's attributes), whether a history token has
   expired (it names a transaction older than the oldest there is), which
-  transactions and changes a history request asks for.
+  transactions and changes a history request asks for. Of a shared
+  database it decides, inside its write's own transaction of the
+  database's, the numbers its transactions have there: after the
+  database's last, whoever wrote that. And what a token means that names
+  a number given before that was known.
 - **Does** read the database whole before there is a store (the class's
   `+_prepareStoreAtURL:options:completionHandler:`, which the coordinator
   calls for a description), refuse to load without that, and on a save
@@ -337,9 +349,16 @@ each main object as it is translated.
   After a migration it adopts the source store's history: the
   transactions copied with their changes renamed, its own of the
   migration dropped, and one that marks the migration added.
+  With a history it rings the database's doorbell when a write is in the
+  database, and when it hears the bell it reads what it has not got -
+  the transactions, and the rows they changed - makes its nodes and its
+  history current in one event, and posts the notification of a remote
+  change.
 - **Collaborates with** the coordinator, IndexedDB, the notification
   centre; the context, which tells it whose save it is about to write
-  and hands it the requests that are neither fetches nor saves.
+  and hands it the requests that are neither fetches nor saves; the
+  page's other stores on the database, which it tells directly, and the
+  origin's other pages, through a `BroadcastChannel`.
 
 ### CPBatchInsertRequest, CPBatchUpdateRequest, CPBatchDeleteRequest — information holders
 
@@ -559,10 +578,57 @@ each main object as it is translated.
   Node's process, or "0" in a page; a tombstone is a Cappuccino keyed
   archive. An atomic store's `-save:` is not given the context, so the
   context tells the store first whose save it is
-  (`-_willSaveChangesOfContext:`). Two coordinators on one database do
-  not see each other's transactions (FreeCoreData's test of that is
-  `fileStore_test…`): history tells one page's contexts, and a later
-  session, what happened.
+  (`-_willSaveChangesOfContext:`).
+- A database is shared by the stores that keep a history on it, as a
+  SQLite file is by Core Data's stacks: another coordinator's store in
+  the page, and the stores of the origin's other pages (two tabs). The
+  core stays synchronous, so what SQLite does at once is done at the
+  edge and later. Each store has its own nodes and its own copy of the
+  history. When a write is in the database its store rings the
+  database's doorbell - the page's other stores are told directly, other
+  pages through a `BroadcastChannel` (where there is none, and under
+  Node, the page's own stores still hear each other) - and a store that
+  hears it reads, in one transaction of the database's, the transactions
+  it has not got and the rows they changed; then it posts
+  `CPPersistentStoreRemoteChangeNotification`, if it was added with the
+  option, with its own coordinator as the object. So a stack is told of
+  its own save at once and of another's when it can read it, and a
+  history fetch then answers at once, as ever. FreeCoreData's test of
+  two stacks on one file waits for that where SQLite's has nothing to
+  wait for. What a context had read of a changed row it reads again when
+  the history is merged into it, as with Core Data.
+- A transaction's number is given at once, after the last the store
+  knows, and is the database's only when the write's own transaction of
+  the database's has run: that reads the header first - one write at a
+  time has the database, whichever page it is of - and if another stack
+  has written since the store last looked, it reads what that wrote and
+  numbers its own unwritten transactions, and their changes, after the
+  database's last. No number is two transactions' in the database, and
+  they stand there in the order they were written; but a transaction
+  fetched between a save and its write may show a number that changes,
+  and so may a token taken then. The numbers that were given and then
+  changed are kept in the header (`historyRenumbered`), and a token
+  within them reads as standing before the first: its holder is told
+  again of a transaction it has seen rather than not at all of the other
+  stack's. Core Data's numbers never change, SQLite giving them inside
+  the save.
+- An object's reference in a store that keeps a history ends in the
+  store's own tag (`z12_k3x9q2a`): two stacks give references at the
+  same time, at once and for good, and cannot ask each other. The first
+  stack to open an empty database with the option writes the store's
+  UUID there, so that every stack's object IDs and tokens are one
+  store's; a store alone on its database writes it at its first save.
+  `-[CPManagedObjectID UID]` names the store by its identifier, as
+  `-isEqual:` does, so that an ID another coordinator gave finds the
+  object here.
+- Not shared: a store added without `CPPersistentHistoryTrackingKey`
+  neither rings nor reads, and two of those on a database still do not
+  see each other's saves. When two stacks change one object, the row
+  written last is the row. A transaction purged before another stack
+  read it has that stack read every row again, with no history to say
+  what changed. A migration is of a database no other stack has open,
+  and so is destroying a store. A store taken from its coordinator hears
+  nothing more; one whose coordinator is merely dropped goes on reading.
 - External binary data stays with its object: an attribute's
   `allowsExternalBinaryDataStorage` is kept, archived and part of its
   version hash, and no store acts on it. `CDExternalDataStore` and
@@ -608,8 +674,8 @@ each main object as it is translated.
   to write is a notification, with the store in memory then ahead of the
   database. Added with `-addPersistentStoreWithType:...` it is refused,
   unless its database was read before; a description adds it. Two
-  coordinators in a page on one database do not see each other's saves,
-  as with any atomic store opened twice.
+  coordinators on one database see each other's saves when their stores
+  keep a history, and not otherwise (above).
 - A container's default store is the IndexedDB one where there is
   IndexedDB (the JSON one under Node), at `coredata://stores/<name>`:
   there are no directories and no SQLite.

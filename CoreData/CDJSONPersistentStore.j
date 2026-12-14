@@ -489,48 +489,52 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     [self addCacheNodes:newNodes];
 
     for (index = 0; index < objects.length; index++)
-    {
-        if (nodes[index] == nil)
-            continue;
-
-        var entity = [[nodes[index] objectID] entity],
-            values = objects[index].values || {},
-            attributes = [entity attributesByName],
-            relationships = [entity relationshipsByName];
-
-        for (var name in values)
-        {
-            if (!values.hasOwnProperty(name))
-                continue;
-
-            var attribute = [attributes objectForKey:name],
-                relationship = [relationships objectForKey:name];
-
-            if (attribute != nil)
-                [nodes[index] setValue:decodeAttributeValue(attribute, values[name]) forKey:name];
-            else if (relationship != nil && ![relationship isToMany])
-                [nodes[index] setValue:[self _nodeForReference:values[name] entitiesByName:entitiesByName] forKey:name];
-            else if (relationship != nil)
-            {
-                var members = [relationship isOrdered] ? [CPMutableArray array] : [CPMutableSet set],
-                    references = values[name] || [];
-
-                for (var each = 0; each < references.length; each++)
-                {
-                    var member = [self _nodeForReference:references[each] entitiesByName:entitiesByName];
-
-                    if (member != nil)
-                        [members addObject:member];
-                }
-
-                [nodes[index] setValue:members forKey:name];
-            }
-        }
-    }
+        if (nodes[index] != nil)
+            [self _setValuesOfNode:nodes[index] fromRecord:objects[index] entitiesByName:entitiesByName];
 
     _document = nil;
 
     return YES;
+}
+
+/* A node is given what its record has: an attribute's value, and for a
+   relationship the nodes its references name, which are in the store by
+   now. */
+- (void)_setValuesOfNode:(CPAtomicStoreCacheNode)node fromRecord:(Object)record entitiesByName:(CPDictionary)entitiesByName
+{
+    var entity = [[node objectID] entity],
+        values = record.values || {},
+        attributes = [entity attributesByName],
+        relationships = [entity relationshipsByName];
+
+    for (var name in values)
+    {
+        if (!values.hasOwnProperty(name))
+            continue;
+
+        var attribute = [attributes objectForKey:name],
+            relationship = [relationships objectForKey:name];
+
+        if (attribute != nil)
+            [node setValue:decodeAttributeValue(attribute, values[name]) forKey:name];
+        else if (relationship != nil && ![relationship isToMany])
+            [node setValue:[self _nodeForReference:values[name] entitiesByName:entitiesByName] forKey:name];
+        else if (relationship != nil)
+        {
+            var members = [relationship isOrdered] ? [CPMutableArray array] : [CPMutableSet set],
+                references = values[name] || [];
+
+            for (var each = 0; each < references.length; each++)
+            {
+                var member = [self _nodeForReference:references[each] entitiesByName:entitiesByName];
+
+                if (member != nil)
+                    [members addObject:member];
+            }
+
+            [node setValue:members forKey:name];
+        }
+    }
 }
 
 /* The node of ["Entity", "z1"], when it is in the store. */

@@ -76,14 +76,16 @@ function _CPCoreDataStringByAddingPathPercentEncoding(/* CPString */ aString)
    stays what it was when the ID went into a set or a map.
 
    The UID is what -hash is on FreeCoreData: sets, and CDValueMap, find an
-   ID by it. */
+   ID by it.  It names the store by its identifier, as -isEqual: does: an
+   ID that another coordinator's store on the same database gave finds the
+   row here. */
 - (CPString)UID
 {
     if (_isTemporaryID || _referenceObject == nil)
         return [super UID];
 
     if (_valueUID == nil)
-        _valueUID = @"CPManagedObjectID\x1f" + ((_persistentStore != nil) ? [_persistentStore UID] : _storeIdentifier) +
+        _valueUID = @"CPManagedObjectID\x1f" + ((_storeIdentifier != nil) ? _storeIdentifier : [_persistentStore UID]) +
                     @"\x1f" + [_entity name] + @"\x1f" + CDValueMapKey(_referenceObject);
 
     return _valueUID;

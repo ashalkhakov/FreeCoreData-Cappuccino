@@ -42,6 +42,77 @@ var CDIndexedDBObjects = "objects",   /* "<Entity>/<reference>" -> { type, id, v
    URL starts from, and where it writes. */
 var CDIndexedDBConnections = new Map();
 
+/* The doorbell of a database, by its URL: the stores this page has on it,
+   which tell each other when one has written, and the channel that tells
+   the origin's other pages (and by which they tell this one).  The bell
+   says nothing but that there is something to read. */
+var CDIndexedDBDoorbells = new Map();
+
+var CDIndexedDBDoorbellNamed = function(/* CPString */ name)
+{
+    var doorbell = CDIndexedDBDoorbells.get(name);
+
+    if (doorbell != nil)
+        return doorbell;
+
+    doorbell = { stores: new Set(), channel: nil, rung: NO };
+    CDIndexedDBDoorbells.set(name, doorbell);
+
+    /* Under Node there is no other page, and an open channel would keep
+       the process from ending. */
+    var environment = (typeof globalThis !== "undefined") ? globalThis : window,
+        underNode = !!(environment.process && environment.process.versions && environment.process.versions.node);
+
+    if (!underNode && typeof BroadcastChannel !== "undefined")
+    {
+        try
+        {
+            doorbell.channel = new BroadcastChannel("CDIndexedDBStore " + name);
+            doorbell.channel.onmessage = function()
+            {
+                /* What a store that is being added misses is read when it
+                   is loaded. */
+                doorbell.rung = YES;
+                doorbell.stores.forEach(function(store)
+                {
+                    [store _readRemoteChanges];
+                });
+            };
+        }
+        catch (exception)
+        {
+            doorbell.channel = nil;
+        }
+    }
+
+    return doorbell;
+};
+
+var CDIndexedDBForgetDoorbell = function(/* CPString */ name)
+{
+    var doorbell = CDIndexedDBDoorbells.get(name);
+
+    if (doorbell == nil)
+        return;
+
+    if (doorbell.channel != nil)
+        doorbell.channel.close();
+
+    CDIndexedDBDoorbells.delete(name);
+};
+
+/* The key of the row a history change is of. */
+var CDIndexedDBRowKeysOfTransaction = function(/* Object */ transaction)
+{
+    var keys = (transaction.touched || []).slice(),
+        changes = transaction.changes || [];
+
+    for (var index = 0; index < changes.length; index++)
+        keys.push(changes[index].entity + "/" + changes[index].reference);
+
+    return keys;
+};
+
 var CDIndexedDBError = function(/* int */ code, /* CPString */ description, /* DOMException */ cause)
 {
     var userInfo = @{ CPLocalizedDescriptionKey: description + (cause && cause.message ? @": " + cause.message : @"") };
@@ -100,7 +171,38 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
    beside the header and read with it, fetched and purged with a
    CPPersistentHistoryChangeRequest.  The translation of those parts of
    FreeCoreData's NSSQLitePersistentStore.m, on nodes where that has
-   rows. */
+   rows.
+
+   A store that keeps a history shares its database: with another
+   coordinator's store in the page, and with the stores of the origin's
+   other pages (two tabs).  Each has its own nodes and its own copy of
+   the history, and the database is what they have in common:
+
+   - A write rings the database's doorbell when it is in the database:
+     the page's other stores on it are told directly, the other pages
+     through a BroadcastChannel.  A store that hears it reads, in one
+     transaction of the database's, the transactions it has not got and
+     the rows they changed, makes its nodes and its history current, and
+     then - with CPPersistentStoreRemoteChangeNotificationPostOptionKey -
+     posts CPPersistentStoreRemoteChangeNotification: a history fetch
+     answers at once from then on, as ever.
+
+   - A transaction's number is the database's.  -save: has to answer at
+     once, so it numbers its transaction after the last the store knows;
+     the write's own database transaction - one at a time has the
+     database, whichever page it is of - reads the header first, and if
+     another stack has written meanwhile it reads what that wrote and
+     numbers its own transactions (and their changes) after the
+     database's last.  So no number is ever two transactions' in the
+     database, and they stand there in the order they were written.  The
+     numbers that were given provisionally and then changed are kept (the
+     header's historyRenumbered): a token that stands within them reads
+     as standing before them, so that its holder is told again of a
+     transaction or two rather than not at all of the other stack's.
+
+   - An object's reference is given at once and for good, so it carries
+     the store's own tag ("z12_k3x9q2a"): two stacks never give the
+     same. */
 @implementation CDIndexedDBPersistentStore : CDJSONPersistentStore
 {
     Map  _changed;   /* record key -> node, since the last save */
@@ -127,8 +229,19 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     Array _history;                    /* the transactions there are, in order */
     int   _historyTransactionNumber;   /* the last number given: a purge does not give it back */
     int   _historyChangeID;
-    Map   _historyChanged;             /* transaction's key -> record, since the last write */
-    Map   _historyPurged;              /* transaction's key -> YES */
+    Set   _historyChanged;             /* the records to write, since the last write */
+    Set   _historyPurged;              /* the records to delete */
+
+    /* A database shared with other stacks (see above). */
+    CPString _referenceTag;            /* what this store's references end in */
+    Map   _historyKnown;               /* number -> record, of those in the database */
+    Array _historyPending;             /* this store's, numbered here and not yet written */
+    Set   _historyPurging;             /* records whose deletion is not in the database yet */
+    Map   _rowsWriting;                /* record key -> how many writes of it are not in the database yet */
+    int   _databaseTransaction;        /* the header's historyTransaction, when last looked at */
+    Array _historyRenumbered;          /* [first, last] of provisional numbers that were changed */
+    BOOL  _readingRemoteChanges;
+    BOOL  _readRemoteChangesAgain;
 }
 
 + (CPString)_storeType
@@ -158,12 +271,31 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 
     var name = [self _databaseNameForURL:url],
         connection = CDIndexedDBConnections.get(name),
+        claimed = nil,
         read = function(database)
         {
-            var transaction = database.transaction([CDIndexedDBObjects, CDIndexedDBInfo], "readonly"),
+            /* Heard from before it is read: a store learns at its loading
+               that another page wrote meanwhile. */
+            var shared = CDIndexedDBOptionIsSet([options objectForKey:CPPersistentHistoryTrackingKey]);
+
+            if (shared)
+                CDIndexedDBDoorbellNamed(name).rung = NO;
+
+            var transaction = database.transaction([CDIndexedDBObjects, CDIndexedDBInfo], shared ? "readwrite" : "readonly"),
                 objects = transaction.objectStore(CDIndexedDBObjects).getAll(),
                 header = transaction.objectStore(CDIndexedDBInfo).get(CDIndexedDBHeaderKey),
                 info = transaction.objectStore(CDIndexedDBInfo).getAll();
+
+            /* A database that is shared is one store to every stack on
+               it: the first to open it says which (the store's UUID is
+               in its objects' IDs and its history's tokens), where a
+               store alone on its database says at its first save. */
+            if (shared)
+                header.onsuccess = function()
+                {
+                    if (header.result == nil)
+                        transaction.objectStore(CDIndexedDBInfo).put(claimed = { "version": 1, "UUID": [[CPUUID UUID] UUIDString] }, CDIndexedDBHeaderKey);
+                };
 
             transaction.oncomplete = function()
             {
@@ -173,7 +305,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
                     return record != nil && record.history === true;
                 });
 
-                CDIndexedDBConnections.set(name, { database: database, header: header.result || nil, objects: objects.result || [], history: history });
+                CDIndexedDBConnections.set(name, { database: database, header: header.result || claimed, objects: objects.result || [], history: history });
                 handler(nil);
             };
             transaction.onerror = transaction.onabort = function()
@@ -253,7 +385,25 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
             header[key] = document[key];
 
     connection.header = header;
-    connection.database.transaction([CDIndexedDBInfo], "readwrite").objectStore(CDIndexedDBInfo).put(header, CDIndexedDBHeaderKey);
+
+    /* What the database's header counts is the stores' that write to it:
+       it is not put back to what was read here. */
+    var info = connection.database.transaction([CDIndexedDBInfo], "readwrite").objectStore(CDIndexedDBInfo),
+        stored = info.get(CDIndexedDBHeaderKey);
+
+    stored.onsuccess = function()
+    {
+        var counted = ["nextObjectID", "historyTransaction", "historyChange"];
+
+        for (var index = 0; stored.result && index < counted.length; index++)
+            if ((stored.result[counted[index]] || 0) > (header[counted[index]] || 0))
+                header[counted[index]] = stored.result[counted[index]];
+
+        if (stored.result && stored.result.historyRenumbered)
+            header.historyRenumbered = stored.result.historyRenumbered;
+
+        info.put(header, CDIndexedDBHeaderKey);
+    };
 
     return YES;
 }
@@ -270,6 +420,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         connection.database.close();
 
     CDIndexedDBConnections.delete(name);
+    CDIndexedDBForgetDoorbell(name);
     indexedDB.deleteDatabase(name);
 
     return YES;
@@ -419,8 +570,18 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     _history = [];
     _historyTransactionNumber = 0;
     _historyChangeID = 0;
-    _historyChanged = new Map();
-    _historyPurged = new Map();
+    _historyChanged = new Set();
+    _historyPurged = new Set();
+
+    _referenceTag = _historyTracking ? Math.random().toString(36).substring(2, 9) : nil;
+    _historyKnown = new Map();
+    _historyPending = [];
+    _historyPurging = new Set();
+    _rowsWriting = new Map();
+    _databaseTransaction = 0;
+    _historyRenumbered = [];
+    _readingRemoteChanges = NO;
+    _readRemoteChangesAgain = NO;
 
     return self;
 }
@@ -459,6 +620,11 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     });
 
     _history = history;
+    _databaseTransaction = _historyTransactionNumber;
+    _historyRenumbered = (connection.header != nil && connection.header.historyRenumbered) ? connection.header.historyRenumbered.slice() : [];
+
+    for (var index = 0; index < history.length; index++)
+        _historyKnown.set(history[index].number, history[index]);
 
     /* The objects are the store's nodes now. */
     connection.objects = nil;
@@ -467,7 +633,45 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     _removed.clear();
     _loaded = YES;
 
+    /* The other stacks on the database are heard from now on; and what
+       one of another page wrote while this store was being added is
+       read. */
+    if (_historyTracking && connection.database != nil)
+    {
+        var doorbell = CDIndexedDBDoorbellNamed([[self class] _databaseNameForURL:[self URL]]);
+
+        doorbell.stores.add(self);
+
+        if (doorbell.rung)
+            [self _readRemoteChanges];
+    }
+
     return YES;
+}
+
+- (void)willRemoveFromPersistentStoreCoordinator:(CPPersistentStoreCoordinator)coordinator
+{
+    var name = ([self URL] != nil) ? [[self class] _databaseNameForURL:[self URL]] : nil,
+        doorbell = (name != nil) ? CDIndexedDBDoorbells.get(name) : nil;
+
+    if (doorbell != nil)
+    {
+        doorbell.stores.delete(self);
+
+        if (!doorbell.stores.size)
+            CDIndexedDBForgetDoorbell(name);
+    }
+
+    [super willRemoveFromPersistentStoreCoordinator:coordinator];
+}
+
+/* With a history, a reference ends in the store's tag: another stack on
+   the database gives its own at the same time, and neither can ask. */
+- (id)newReferenceObjectForManagedObject:(CPManagedObject)managedObject
+{
+    var reference = [super newReferenceObjectForManagedObject:managedObject];
+
+    return (_referenceTag != nil) ? reference + "_" + _referenceTag : reference;
 }
 
 /* What the document says of the store itself, and how far its history's
@@ -645,55 +849,67 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         _removed.clear();
         _historyChanged.clear();
         _historyPurged.clear();
+        _historyPending = [];
 
         return YES;
     }
 
     /* The records as they are now: the nodes may change again before the
        transaction runs. */
-    var puts = [],
-        deletes = Array.from(_removed.keys()),
-        historyPuts = Array.from(_historyChanged.entries()),
-        historyDeletes = Array.from(_historyPurged.keys()),
-        header = [self _documentHeader],
+    var batch = {
+            rowPuts: [],
+            rowDeletes: Array.from(_removed.keys()),
+            historyPuts: Array.from(_historyChanged),
+            historyDeletes: Array.from(_historyPurged),
+            header: [self _documentHeader]
+        },
         store = self;
 
     _changed.forEach(function(node, key)
     {
-        puts.push([key, [store _recordOfNode:node]]);
+        batch.rowPuts.push([key, [store _recordOfNode:node]]);
     });
+
+    /* The rows a transaction wrote that are no change of its own (what
+       a batch delete swept): another stack reads them with it. */
+    if (batch.historyPuts.length > 0)
+    {
+        var recorded = batch.historyPuts[batch.historyPuts.length - 1],
+            covered = new Set(CDIndexedDBRowKeysOfTransaction(recorded)),
+            touched = batch.rowDeletes.concat(batch.rowPuts.map(function(put)
+            {
+                return put[0];
+            })).filter(function(key)
+            {
+                return !covered.has(key);
+            });
+
+        if (touched.length > 0)
+            recorded.touched = (recorded.touched || []).concat(touched);
+    }
 
     _changed.clear();
     _removed.clear();
     _historyChanged.clear();
     _historyPurged.clear();
-    connection.header = header;
+    connection.header = batch.header;
 
     var center = [CPNotificationCenter defaultCenter],
+        outcome = { changed: NO },
+        rowKeys = batch.rowDeletes.concat(batch.rowPuts.map(function(put)
+        {
+            return put[0];
+        })),
         transaction;
 
     try
     {
         transaction = connection.database.transaction([CDIndexedDBObjects, CDIndexedDBInfo], "readwrite");
 
-        var objects = transaction.objectStore(CDIndexedDBObjects),
-            index;
-
-        for (index = 0; index < deletes.length; index++)
-            objects.delete(deletes[index]);
-
-        for (index = 0; index < puts.length; index++)
-            objects.put(puts[index][1], puts[index][0]);
-
-        var info = transaction.objectStore(CDIndexedDBInfo);
-
-        for (index = 0; index < historyDeletes.length; index++)
-            info.delete(historyDeletes[index]);
-
-        for (index = 0; index < historyPuts.length; index++)
-            info.put(historyPuts[index][1], historyPuts[index][0]);
-
-        info.put(header, CDIndexedDBHeaderKey);
+        if (_historyTracking)
+            [self _reconcileInTransaction:transaction batch:batch outcome:outcome];
+        else
+            [self _writeBatch:batch inTransaction:transaction header:nil];
     }
     catch (exception)
     {
@@ -704,9 +920,42 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         return NO;
     }
 
+    /* Until the database has them, what is read of these is behind the
+       store. */
+    rowKeys.forEach(function(key)
+    {
+        store._rowsWriting.set(key, (store._rowsWriting.get(key) || 0) + 1);
+    });
+    batch.historyDeletes.forEach(function(record)
+    {
+        store._historyPurging.add(record);
+    });
+
+    var finished = function()
+    {
+        rowKeys.forEach(function(key)
+        {
+            var writes = (store._rowsWriting.get(key) || 0) - 1;
+
+            if (writes > 0)
+                store._rowsWriting.set(key, writes);
+            else
+                store._rowsWriting.delete(key);
+        });
+        batch.historyDeletes.forEach(function(record)
+        {
+            store._historyPurging.delete(record);
+        });
+    };
+
     transaction.oncomplete = function()
     {
+        finished();
         [center postNotificationName:CDIndexedDBStoreDidWriteNotification object:store];
+        [store _ringDoorbell];
+
+        if (outcome.changed)
+            [store _tellOfRemoteChanges];
     };
     transaction.onerror = transaction.onabort = function(event)
     {
@@ -717,11 +966,523 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
             return;
 
         transaction.CDReported = YES;
+        finished();
+
+        /* Its transactions are the store's alone, ahead of the database:
+           their numbers may yet be another stack's there. */
+        batch.historyPuts.forEach(function(record)
+        {
+            if (store._historyKnown.get(record.number) === record)
+                store._historyKnown.delete(record.number);
+        });
+
         [center postNotificationName:CDIndexedDBStoreDidFailToWriteNotification object:store
             userInfo:@{ CPUnderlyingErrorKey: CDIndexedDBError(CPPersistentStoreSaveError, @"The store's changes could not be written", transaction.error) }];
+
+        if (outcome.changed)
+            [store _tellOfRemoteChanges];
     };
 
     return YES;
+}
+
+/* A batch's requests, made of a transaction of the database's.  header is
+   what the database's says now, nil when it was not read (a store that
+   keeps no history has the database to itself). */
+- (void)_writeBatch:(Object)batch inTransaction:(Object)transaction header:(Object)stored
+{
+    var objects = transaction.objectStore(CDIndexedDBObjects),
+        info = transaction.objectStore(CDIndexedDBInfo),
+        header = batch.header,
+        index;
+
+    for (index = 0; index < batch.rowDeletes.length; index++)
+        objects.delete(batch.rowDeletes[index]);
+
+    for (index = 0; index < batch.rowPuts.length; index++)
+        objects.put(batch.rowPuts[index][1], batch.rowPuts[index][0]);
+
+    /* By the number a record has now, which is its own for good. */
+    for (index = 0; index < batch.historyDeletes.length; index++)
+        info.delete([self _keyOfHistoryTransaction:batch.historyDeletes[index]]);
+
+    var lastNumber = 0,
+        lastChange = 0;
+
+    for (index = 0; index < batch.historyPuts.length; index++)
+    {
+        var record = batch.historyPuts[index],
+            pending = _historyPending.indexOf(record),
+            changes = record.changes || [];
+
+        info.put(record, [self _keyOfHistoryTransaction:record]);
+
+        if (pending !== -1)
+            _historyPending.splice(pending, 1);
+
+        if (_history.indexOf(record) !== -1)
+            _historyKnown.set(record.number, record);
+
+        lastNumber = Math.max(lastNumber, record.number);
+
+        for (var each = 0; each < changes.length; each++)
+            lastChange = Math.max(lastChange, changes[each].id || 0);
+    }
+
+    if (stored != nil)
+    {
+        /* The database's header counts for every stack that writes. */
+        header.nextObjectID = Math.max(header.nextObjectID || 0, stored.nextObjectID || 0);
+        header.historyTransaction = Math.max(stored.historyTransaction || 0, lastNumber);
+        header.historyChange = Math.max(stored.historyChange || 0, lastChange);
+
+        var renumbered = (stored.historyRenumbered || []).slice(),
+            oldest = _history.length ? _history[0].number : 0;
+
+        for (index = 0; index < _historyRenumbered.length; index++)
+        {
+            var mine = _historyRenumbered[index],
+                kept = NO;
+
+            for (var each = 0; each < renumbered.length; each++)
+                kept = kept || (renumbered[each][0] === mine[0] && renumbered[each][1] === mine[1]);
+
+            if (!kept)
+                renumbered.push(mine);
+        }
+
+        /* A token below the oldest transaction has expired anyway. */
+        renumbered = renumbered.filter(function(range)
+        {
+            return range[1] >= oldest;
+        });
+
+        if (renumbered.length > 0)
+            header.historyRenumbered = renumbered;
+
+        if (!header.historyTransaction)
+        {
+            delete header.historyTransaction;
+            delete header.historyChange;
+        }
+
+        _historyRenumbered = renumbered;
+        _databaseTransaction = header.historyTransaction || 0;
+    }
+
+    info.put(header, CDIndexedDBHeaderKey);
+}
+
+/* ------------------------------------------------------------------ */
+/* A database shared with other stacks */
+/* ------------------------------------------------------------------ */
+
+/* Tells the other stacks on the database that there is something to
+   read: the page's own directly, the origin's other pages through the
+   channel. */
+- (void)_ringDoorbell
+{
+    if (!_historyTracking || [self URL] == nil)
+        return;
+
+    var doorbell = CDIndexedDBDoorbells.get([[self class] _databaseNameForURL:[self URL]]),
+        store = self;
+
+    if (doorbell == nil)
+        return;
+
+    doorbell.stores.forEach(function(other)
+    {
+        if (other !== store)
+            [other _readRemoteChanges];
+    });
+
+    if (doorbell.channel != nil)
+    {
+        try
+        {
+            doorbell.channel.postMessage("written");
+        }
+        catch (exception)
+        {
+            /* a channel that was closed: the page's own stores were told */
+        }
+    }
+}
+
+/* What another stack wrote is in the store now.  Posted from the
+   database's own event, after which an application waits for nothing:
+   the run loop is turned as it is after any event. */
+- (void)_tellOfRemoteChanges
+{
+    [self _postRemoteChangeNotificationIfEnabled];
+    [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
+}
+
+/* Reads what other stacks wrote since the store last looked, in a
+   transaction of the database's: the store's nodes and history are
+   current when it is over, and the notification of a remote change is
+   posted then.  One reading at a time; a bell rung meanwhile has it read
+   once more. */
+- (void)_readRemoteChanges
+{
+    if (!_historyTracking || !_loaded)
+        return;
+
+    if (_readingRemoteChanges)
+    {
+        _readRemoteChangesAgain = YES;
+        return;
+    }
+
+    var connection = [self _connection],
+        outcome = { changed: NO },
+        store = self,
+        transaction;
+
+    if (connection == nil || connection.database == nil)
+        return;
+
+    try
+    {
+        transaction = connection.database.transaction([CDIndexedDBObjects, CDIndexedDBInfo], "readonly");
+        [self _reconcileInTransaction:transaction batch:nil outcome:outcome];
+    }
+    catch (exception)
+    {
+        /* a database that was closed */
+        return;
+    }
+
+    _readingRemoteChanges = YES;
+
+    var finished = function()
+    {
+        if (!store._readingRemoteChanges)
+            return;
+
+        store._readingRemoteChanges = NO;
+
+        if (outcome.changed)
+            [store _tellOfRemoteChanges];
+
+        if (store._readRemoteChangesAgain)
+        {
+            store._readRemoteChangesAgain = NO;
+            [store _readRemoteChanges];
+        }
+    };
+
+    transaction.oncomplete = transaction.onerror = transaction.onabort = finished;
+}
+
+/* Within a transaction of the database's, which no other stack's write
+   shares: the header is read, and when it says that another stack has
+   written (or always, for a reading: batch nil) the history is, and the
+   rows of the transactions the store has not got.  Then, in one event,
+   the store is made current (-_takeNews:...) and the batch is written,
+   its transactions numbered after the database's last. */
+- (void)_reconcileInTransaction:(Object)transaction batch:(Object)batch outcome:(Object)outcome
+{
+    var store = self,
+        objects = transaction.objectStore(CDIndexedDBObjects),
+        info = transaction.objectStore(CDIndexedDBInfo),
+        header = info.get(CDIndexedDBHeaderKey),
+        finish = function(stored, news, rows)
+        {
+            if (news != nil && [store _takeNews:news rows:rows header:stored])
+                outcome.changed = YES;
+
+            store._databaseTransaction = stored.historyTransaction || 0;
+
+            if (batch != nil)
+                [store _writeBatch:batch inTransaction:transaction header:stored];
+        };
+
+    header.onsuccess = function()
+    {
+        var stored = header.result || {};
+
+        if (batch != nil && (stored.historyTransaction || 0) === store._databaseTransaction)
+        {
+            finish(stored, nil, nil);
+            return;
+        }
+
+        var all = info.getAll();
+
+        all.onsuccess = function()
+        {
+            var news = [store _newsInRecords:all.result || [] header:stored];
+
+            /* A transaction that was purged before it was read here: what
+               it changed is not known, so every row is read. */
+            if (news.gap)
+            {
+                var everything = objects.getAll();
+
+                everything.onsuccess = function()
+                {
+                    var rows = new Map(),
+                        records = everything.result || [];
+
+                    for (var index = 0; index < records.length; index++)
+                        rows.set(CDIndexedDBRecordKey(records[index]), records[index]);
+
+                    finish(stored, news, rows);
+                };
+
+                return;
+            }
+
+            var keys = new Set();
+
+            news.foreign.forEach(function(record)
+            {
+                CDIndexedDBRowKeysOfTransaction(record).forEach(function(key)
+                {
+                    keys.add(key);
+                });
+            });
+
+            if (!keys.size)
+            {
+                finish(stored, news, new Map());
+                return;
+            }
+
+            var rows = new Map(),
+                awaited = keys.size;
+
+            keys.forEach(function(key)
+            {
+                var row = objects.get(key);
+
+                row.onsuccess = function()
+                {
+                    rows.set(key, row.result || nil);
+
+                    if (--awaited === 0)
+                        finish(stored, news, rows);
+                };
+            });
+        };
+    };
+}
+
+/* What the database's history has that the store has not, and the other
+   way about: { foreign: the transactions of other stacks not read yet,
+   purged: the numbers another stack has purged, gap: whether a
+   transaction was written and purged between two readings }. */
+- (Object)_newsInRecords:(Array)records header:(Object)stored
+{
+    var present = new Set(),
+        purging = new Set(),
+        news = { foreign: [], purged: [], gap: NO },
+        store = self;
+
+    _historyPurging.forEach(function(record)
+    {
+        purging.add(record.number);
+    });
+
+    for (var index = 0; index < records.length; index++)
+    {
+        var record = records[index];
+
+        if (record == nil || record.history !== true)
+            continue;
+
+        present.add(record.number);
+
+        if (!_historyKnown.has(record.number) && !purging.has(record.number))
+            news.foreign.push(record);
+    }
+
+    _historyKnown.forEach(function(record, number)
+    {
+        if (!present.has(number))
+            news.purged.push(number);
+    });
+
+    var last = stored.historyTransaction || 0;
+
+    if (last - _databaseTransaction > 100000)
+        news.gap = YES;
+
+    for (var number = _databaseTransaction + 1; !news.gap && number <= last; number++)
+        news.gap = !present.has(number) && !_historyKnown.has(number) && !purging.has(number);
+
+    news.foreign.sort(function(first, second)
+    {
+        return first.number - second.number;
+    });
+
+    return news;
+}
+
+/* The store is made current with what was read, all in one event - no
+   history fetch finds the one without the other: the transactions
+   another stack purged go, the store's own that are not written yet are
+   numbered after the database's last when the numbers they were given
+   are another stack's there, the other stacks' transactions are the
+   store's too, and the rows they changed are its nodes'.  YES when there
+   is something to tell of. */
+- (BOOL)_takeNews:(Object)news rows:(Map)rows header:(Object)stored
+{
+    var last = stored.historyTransaction || 0,
+        lastChange = stored.historyChange || 0,
+        index;
+
+    if (news.purged.length > 0)
+    {
+        var gone = new Set(news.purged);
+
+        news.purged.forEach(function(number)
+        {
+            _historyKnown.delete(number);
+        });
+
+        _history = _history.filter(function(record)
+        {
+            return !gone.has(record.number) || _historyPending.indexOf(record) !== -1;
+        });
+    }
+
+    if (_historyPending.length > 0 && last >= _historyPending[0].number)
+    {
+        _historyRenumbered.push([_historyPending[0].number, _historyPending[_historyPending.length - 1].number]);
+
+        for (index = 0; index < _historyPending.length; index++)
+        {
+            var changes = _historyPending[index].changes || [];
+
+            _historyPending[index].number = ++last;
+
+            for (var each = 0; each < changes.length; each++)
+                changes[each].id = ++lastChange;
+        }
+    }
+
+    if (news.foreign.length > 0)
+    {
+        var taken = new Set();
+
+        news.foreign.forEach(function(record)
+        {
+            taken.add(record.number);
+            _historyKnown.set(record.number, record);
+        });
+
+        /* One of the store's own that never reached the database gives
+           way to the transaction that has its number there. */
+        _history = _history.filter(function(record)
+        {
+            return !taken.has(record.number) || _historyPending.indexOf(record) !== -1;
+        }).concat(news.foreign);
+    }
+
+    _history.sort(function(first, second)
+    {
+        return first.number - second.number;
+    });
+
+    _historyTransactionNumber = Math.max(_historyTransactionNumber, last);
+    _historyChangeID = Math.max(_historyChangeID, lastChange);
+
+    if (stored.historyRenumbered)
+        for (index = 0; index < stored.historyRenumbered.length; index++)
+        {
+            var range = stored.historyRenumbered[index],
+                have = NO;
+
+            for (var each = 0; each < _historyRenumbered.length; each++)
+                have = have || (_historyRenumbered[each][0] === range[0] && _historyRenumbered[each][1] === range[1]);
+
+            if (!have)
+                _historyRenumbered.push(range);
+        }
+
+    [self _takeRows:rows whole:news.gap];
+
+    return news.gap || news.foreign.length > 0 || news.purged.length > 0;
+}
+
+/* The nodes are given what the database's records say: a record's node
+   is made or changed, and the node of a record that is gone is removed.
+   whole: these are all the records there are.  A row the store itself is
+   still writing is left: the database will have the store's. */
+- (void)_takeRows:(Map)rows whole:(BOOL)whole
+{
+    var entitiesByName = [[[self persistentStoreCoordinator] managedObjectModel] entitiesByName],
+        made = [CPMutableSet set],
+        removed = [CPMutableSet set],
+        changed = [],
+        store = self,
+        index;
+
+    rows.forEach(function(record, key)
+    {
+        if (store._rowsWriting.has(key))
+            return;
+
+        var slash = key.indexOf("/"),
+            entity = [entitiesByName objectForKey:key.substring(0, slash)];
+
+        if (entity == nil)
+            return;
+
+        var objectID = [store objectIDForEntity:entity referenceObject:key.substring(slash + 1)],
+            node = [store cacheNodeForObjectID:objectID];
+
+        if (record == nil)
+        {
+            if (node != nil)
+                [removed addObject:node];
+
+            return;
+        }
+
+        if (node == nil)
+        {
+            node = [[CPAtomicStoreCacheNode alloc] initWithObjectID:objectID];
+            [made addObject:node];
+        }
+
+        changed.push([node, record]);
+    });
+
+    if (whole)
+    {
+        var nodes = [[self cacheNodes] allObjects];
+
+        for (index = 0; index < nodes.length; index++)
+        {
+            var key = [self _recordKeyOfNode:nodes[index]];
+
+            if (!rows.has(key) && !_rowsWriting.has(key))
+                [removed addObject:nodes[index]];
+        }
+    }
+
+    /* Not this store's changes: nothing of them is to be written. */
+    [super addCacheNodes:made];
+    [self _removeCacheNodes:removed];
+
+    for (index = 0; index < changed.length; index++)
+    {
+        var node = changed[index][0],
+            properties = [[[node objectID] entity] propertiesByName],
+            names = [properties allKeys];
+
+        /* What the record has not is nil; a transient value is the
+           node's own. */
+        for (var each = 0; each < names.length; each++)
+            if (![[properties objectForKey:names[each]] isTransient])
+                [node setValue:nil forKey:names[each]];
+
+        [self _setValuesOfNode:node fromRecord:changed[index][1] entitiesByName:entitiesByName];
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -745,6 +1506,39 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 - (CPString)_keyOfHistoryTransaction:(Object)transaction
 {
     return CDIndexedDBTransactionKeyPrefix + transaction.number;
+}
+
+/* A transaction that is to go from the database, with the next write;
+   one that was never to be written there is only forgotten. */
+- (void)_purgeHistoryTransaction:(Object)transaction
+{
+    if (_historyKnown.get(transaction.number) === transaction)
+        _historyKnown.delete(transaction.number);
+
+    if (_historyChanged.has(transaction))
+    {
+        var pending = _historyPending.indexOf(transaction);
+
+        if (pending !== -1)
+            _historyPending.splice(pending, 1);
+
+        _historyChanged.delete(transaction);
+        return;
+    }
+
+    _historyPurged.add(transaction);
+}
+
+/* Where an anchor stands: a number that was given provisionally and then
+   changed (see the class) stands before the first such, so that nothing
+   another stack wrote under those numbers is passed over. */
+- (int)_historyPositionOfNumber:(int)number
+{
+    for (var index = 0; index < _historyRenumbered.length; index++)
+        if (number >= _historyRenumbered[index][0] && number <= _historyRenumbered[index][1])
+            number = _historyRenumbered[index][0] - 1;
+
+    return number;
 }
 
 /* Opens a transaction, to be written with what it records, and answers
@@ -776,7 +1570,8 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     };
 
     _history.push(transaction);
-    _historyChanged.set([self _keyOfHistoryTransaction:transaction], transaction);
+    _historyPending.push(transaction);
+    _historyChanged.add(transaction);
 
     return transaction;
 }
@@ -820,12 +1615,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         index;
 
     for (index = 0; index < _history.length; index++)
-    {
-        var key = [self _keyOfHistoryTransaction:_history[index]];
-
-        _historyChanged.delete(key);
-        _historyPurged.set(key, YES);
-    }
+        [self _purgeHistoryTransaction:_history[index]];
 
     _history = [];
     _historyTransactionNumber = 0;
@@ -887,11 +1677,9 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
             _historyChangeID = Math.max(_historyChangeID, changes[each].id || 0);
         }
 
-        var key = [self _keyOfHistoryTransaction:transaction];
-
+        /* Under the source's number, which is given as it is. */
         _history.push(transaction);
-        _historyPurged.delete(key);
-        _historyChanged.set(key, transaction);
+        _historyChanged.add(transaction);
         _historyTransactionNumber = Math.max(_historyTransactionNumber, transaction.number);
     }
 
@@ -1436,6 +2224,9 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         }
     }
 
+    if (!byDate)
+        anchorNumber = [self _historyPositionOfNumber:anchorNumber];
+
     if ([request _isPurge])
     {
         var kept = [];
@@ -1443,12 +2234,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         for (index = 0; index < _history.length; index++)
         {
             if (byDate ? (_history[index].timestamp < anchorTime) : (_history[index].number < anchorNumber))
-            {
-                var key = [self _keyOfHistoryTransaction:_history[index]];
-
-                _historyChanged.delete(key);
-                _historyPurged.set(key, YES);
-            }
+                [self _purgeHistoryTransaction:_history[index]];
             else
                 kept.push(_history[index]);
         }
