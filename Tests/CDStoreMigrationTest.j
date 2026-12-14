@@ -734,4 +734,106 @@ function CDReparentCheck(self, context)
           equals:[[CDIndexedDBPersistentStore _cachedModelForPersistentStoreWithURL:url options:nil] entityVersionHashesByName]];
 }
 
+/* A context on the IndexedDB store, which tracks history. */
+- (CPManagedObjectContext)openTrackingHistoryWithModel:(CPManagedObjectModel)model
+{
+    var coordinator = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model],
+        description = [CPPersistentStoreDescription persistentStoreDescriptionWithURL:url],
+        answered = NO,
+        addError = nil;
+
+    CDIDBSettle();
+
+    [description setType:storeType];
+    [description setOption:YES forKey:CPPersistentHistoryTrackingKey];
+    [coordinator addPersistentStoreWithDescription:description completionHandler:function(aDescription, anError)
+    {
+        answered = YES;
+        addError = anError;
+    }];
+
+    [self assertTrue:CDIDBWaitFor(function() { return answered; }) message:@"the handler is called"];
+    [self assertNull:addError message:[addError description]];
+
+    var context = [[CPManagedObjectContext alloc] init];
+
+    [context setPersistentStoreCoordinator:coordinator];
+
+    return context;
+}
+
+/* The history of a store migrated in place goes to the database with the
+   migrated records: the transactions it had, under their numbers and
+   naming the migrated objects, and after them the one that marks the
+   migration.  Read by a page that has only the database. */
+- (void)testAMigratedIndexedDBStoresHistoryIsWhatTheDatabaseHolds
+{
+    [self useStoreOfType:CDIndexedDBStoreType];
+
+    var context = [self openTrackingHistoryWithModel:VersioningTestModelV1()],
+        employee = [CPEntityDescription insertNewObjectForEntityForName:@"Employee" inManagedObjectContext:context];
+
+    [context setTransactionAuthor:@"first"];
+    [employee setValue:@"Ada" forKey:@"name"];
+    [employee setValue:9 forKey:@"salary"];
+    [self save:context];
+    [employee setValue:10 forKey:@"salary"];
+    [context setTransactionAuthor:@"second"];
+    [self save:context];
+    [[context persistentStoreCoordinator] removePersistentStore:[self storeOf:context] error:nil];
+
+    var written = 0,
+        observer = [[CPNotificationCenter defaultCenter] addObserverForName:CDIndexedDBStoreDidWriteNotification object:[CDIndexedDBPersistentStore class] queue:nil
+                                                                 usingBlock:function(note) { written++; }];
+
+    context = [self openTrackingHistoryWithModel:VersioningTestModelV2()];
+    [self assertTrue:CDIDBWaitFor(function() { return written > 0; }) message:@"the class tells when the migrated store is in the database"];
+    [[CPNotificationCenter defaultCenter] removeObserver:observer];
+
+    var request = indexedDB.open([CDIndexedDBPersistentStore _databaseNameForURL:url], 1),
+        records = nil,
+        kept = nil;
+
+    request.onsuccess = function()
+    {
+        var transaction = request.result.transaction(["objects", "info"], "readonly"),
+            objects = transaction.objectStore("objects").getAll(),
+            info = transaction.objectStore("info").getAll();
+
+        transaction.oncomplete = function()
+        {
+            records = objects.result;
+            kept = info.result;
+            request.result.close();
+        };
+    };
+
+    [self assertTrue:CDIDBWaitFor(function() { return records !== nil; })];
+
+    var history = kept.filter(function(record) { return record.history === true; })
+                      .sort(function(a, b) { return a.number - b.number; }),
+        header = kept.filter(function(record) { return record.history !== true; })[0];
+
+    [self assert:3 equals:history.length message:@"two saves and the migration"];
+    [self assert:[@"first", @"second", @"com.apple.coredata.schemamigrator: NSMigrationManager"]
+          equals:history.map(function(record) { return record.author; })];
+    [self assert:[1, 2, 3] equals:history.map(function(record) { return record.number; })];
+    [self assert:0 equals:history[2].changes.length message:@"the migration's own insertions are not history"];
+    [self assert:3 equals:header.historyTransaction];
+
+    /* the changes are of the object the migration made of Ada */
+    var ada = records.filter(function(record) { return record.type === "Employee"; })[0];
+
+    [self assertTrue:ada.id !== undefined && ada.id !== nil];
+    [self assert:1 equals:history[0].changes.length];
+    [self assert:@"Employee" equals:history[0].changes[0].entity];
+    [self assert:ada.id equals:history[0].changes[0].reference];
+    [self assert:ada.id equals:history[1].changes[0].reference];
+
+    /* and the store that was added answers with them */
+    var result = [context executeRequest:[CPPersistentHistoryChangeRequest fetchHistoryAfterToken:nil] error:nil];
+
+    [self assert:3 equals:[[result result] count]];
+}
+
 @end
