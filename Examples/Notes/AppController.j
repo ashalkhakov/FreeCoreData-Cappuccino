@@ -3,57 +3,65 @@
  * Notes, a sample of FreeCoreData for Cappuccino
  *
  * Folders of notes, kept in the browser's IndexedDB.  The window is
- * Resources/MainMenu.xib; what a folder or a note knows and does is in
- * Classes/, beside the classes momc generated from the model; this
- * controller shows them and passes on what the user does.
+ * Resources/MainMenu.xib, and so are the two array controllers, each
+ * with its entity, that the tables and the fields are bound to: they
+ * fetch their objects, make and delete them, and follow the context.
+ * What a folder or a note knows and does is in Classes/, beside the
+ * classes momc generated from the model.  This controller opens the
+ * store, gives the controllers their context, says which notes are
+ * shown, and saves.
  */
 
 @import <Foundation/Foundation.j>
 @import <AppKit/AppKit.j>
 @import <CoreData/CoreData.j>
+@import <CoreData/CoreDataAppKit.j>
 
 @import "Classes/NTFolder+Notes.j"
 @import "Classes/NTNote+Notes.j"
 
 @implementation AppController : CPObject
 {
-    @outlet CPWindow      theWindow;
-    @outlet CPTableView   foldersTable;
-    @outlet CPTableView   notesTable;
-    @outlet CPSearchField searchField;
-    @outlet CPTextField   titleField;
-    @outlet CPTextField   textField;
-    @outlet CPTextField   statusLabel;
+    @outlet CPWindow          theWindow;
+    @outlet CPArrayController foldersController;
+    @outlet CPArrayController notesController;
+    @outlet CPSearchField     searchField;
+    @outlet CPTextField       titleField;
+    @outlet CPTextField       statusLabel;
 
-    CPPersistentContainer _container;
-    CPArray               _folders;
-    CPArray               _notes;
+    CPPersistentContainer     _container;
+
+    /* What the cib binds the controllers' contexts to: nil until the
+       store is read, when they fetch. */
+    CPManagedObjectContext    managedObjectContext @accessors;
+
+    NTFolder                  _shownFolder;
+    CPString                  _shownWords;
+    BOOL                      _saveIsWaiting;
 }
 
-/* The tables ask for their rows as soon as the cib connects them. */
-- (id)init
+- (void)awakeFromCib
 {
-    if (self = [super init])
-    {
-        _folders = [];
-        _notes = [];
-    }
+    /* The order of each list is its class's. */
+    [foldersController setSortDescriptors:[NTFolder sortDescriptors]];
+    [notesController setSortDescriptors:[NTNote sortDescriptors]];
 
-    return self;
+    [self showNotes];
+    [foldersController addObserver:self forKeyPath:@"selectionIndexes" options:0 context:nil];
 }
 
 - (void)applicationDidFinishLaunching:(CPNotification)aNotification
 {
-    var modelURL = [CPURL URLWithString:[[CPBundle mainBundle] pathForResource:@"Notes.momd"]],
-        model = [[CPManagedObjectModel alloc] initWithContentsOfURL:modelURL];
+    /* The model is the one the bundle's Info.plist names
+       (CPManagedObjectModels): Notes.momd. */
+    _container = [[CPPersistentContainer alloc] initWithName:@"Notes"];
 
-    _container = [[CPPersistentContainer alloc] initWithName:@"Notes" managedObjectModel:model];
-
-    var center = [CPNotificationCenter defaultCenter];
+    var center = [CPNotificationCenter defaultCenter],
+        context = [_container viewContext];
 
     [center addObserver:self selector:@selector(storeDidWrite:) name:CDIndexedDBStoreDidWriteNotification object:nil];
     [center addObserver:self selector:@selector(storeDidFailToWrite:) name:CDIndexedDBStoreDidFailToWriteNotification object:nil];
-    [center addObserver:self selector:@selector(objectsDidChange:) name:CPManagedObjectContextObjectsDidChangeNotification object:[self context]];
+    [center addObserver:self selector:@selector(objectsDidChange:) name:CPManagedObjectContextObjectsDidChangeNotification object:context];
 
     [self setStatus:@"Opening the store…"];
 
@@ -67,29 +75,25 @@
             return;
         }
 
-        [[self context] setUndoManager:[[CPUndoManager alloc] init]];
+        [context setUndoManager:[[CPUndoManager alloc] init]];
 
-        if ([[NTFolder foldersInContext:[self context]] count] === 0)
-            [self makeFirstFolder];
+        if (![NTFolder hasFoldersInContext:context])
+            [self makeFirstFolderInContext:context];
 
         [self setStatus:@"Store: " + [[[[_container persistentStoreCoordinator] persistentStores] firstObject] type]];
-        [self reloadFolders];
-        [foldersTable selectRowIndexes:[CPIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+
+        /* The controllers have their context, and fetch. */
+        [self setManagedObjectContext:context];
     }];
 }
 
-- (CPManagedObjectContext)context
+- (void)makeFirstFolderInContext:(CPManagedObjectContext)context
 {
-    return [_container viewContext];
-}
+    var folder = [NTFolder newFolderNamed:@"Inbox" inContext:context];
 
-- (void)makeFirstFolder
-{
-    var folder = [NTFolder newFolderNamed:@"Inbox" inContext:[self context]];
-
-    [[folder addNoteTitled:@"Welcome"] write:@"These notes are Core Data objects, kept in this browser's IndexedDB. Reload the page: they are still here."];
-    [self save];
-    [[[self context] undoManager] removeAllActions];
+    [[folder addNoteTitled:@"Welcome"] setText:@"These notes are Core Data objects, kept in this browser's IndexedDB. Reload the page: they are still here."];
+    [context save:nil];
+    [[context undoManager] removeAllActions];
 }
 
 /* --- what is shown --------------------------------------------------- */
@@ -101,118 +105,35 @@
 
 - (NTFolder)selectedFolder
 {
-    var row = [foldersTable selectedRow];
-
-    return (row >= 0 && row < _folders.length) ? _folders[row] : nil;
+    return [[foldersController selectedObjects] firstObject];
 }
 
-- (NTNote)selectedNote
+/* The notes list is of the selected folder's notes that match the
+   search: the controller fetches them when it is told which. */
+- (void)showNotes
 {
-    var row = [notesTable selectedRow];
+    var folder = [self selectedFolder],
+        words = [searchField stringValue] || @"";
 
-    return (row >= 0 && row < _notes.length) ? _notes[row] : nil;
+    if (_shownWords != nil && folder === _shownFolder && words === _shownWords)
+        return;
+
+    _shownFolder = folder;
+    _shownWords = words;
+    [notesController setFetchPredicate:[NTNote predicateForNotesInFolder:folder matching:words]];
 }
 
-- (void)select:(id)object in:(CPArray)objects of:(CPTableView)table
+/* Another folder is selected. */
+- (void)observeValueForKeyPath:(CPString)aKeyPath ofObject:(id)anObject change:(CPDictionary)aChange context:(id)aContext
 {
-    var row = (object != nil) ? [objects indexOfObjectIdenticalTo:object] : CPNotFound;
-
-    if (row === CPNotFound)
-        [table deselectAll];
-    else
-        [table selectRowIndexes:[CPIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
-}
-
-- (void)reloadFolders
-{
-    var selected = [self selectedFolder];
-
-    _folders = [NTFolder foldersInContext:[self context]];
-    [foldersTable reloadData];
-    [self select:selected in:_folders of:foldersTable];
-    [self reloadNotes];
-}
-
-- (void)reloadNotes
-{
-    var selected = [self selectedNote],
-        folder = [self selectedFolder];
-
-    _notes = (folder != nil) ? [folder notesMatching:[searchField stringValue]] : [];
-    [notesTable reloadData];
-    [self select:(selected != nil && [_notes containsObject:selected]) ? selected : [_notes firstObject] in:_notes of:notesTable];
-    [self showNote];
-}
-
-- (void)showNote
-{
-    var note = [self selectedNote];
-
-    [titleField setEnabled:note != nil];
-    [textField setEnabled:note != nil];
-    [titleField setStringValue:(note != nil) ? [note title] || @"" : @""];
-    [textField setStringValue:(note != nil) ? [note text] || @"" : @""];
-}
-
-/* Whatever changed the objects - the user here, an undo, a merge - the
-   lists are read again. */
-- (void)objectsDidChange:(CPNotification)aNotification
-{
-    [self reloadFolders];
-}
-
-/* --- the tables ------------------------------------------------------ */
-
-- (int)numberOfRowsInTableView:(CPTableView)aTableView
-{
-    return (aTableView === foldersTable) ? _folders.length : _notes.length;
-}
-
-- (id)tableView:(CPTableView)aTableView objectValueForTableColumn:(CPTableColumn)aColumn row:(int)aRow
-{
-    if (aTableView === foldersTable)
-        return [_folders[aRow] name];
-
-    if ([aColumn identifier] === @"modified")
-        return [_notes[aRow] modifiedDescription];
-
-    return [_notes[aRow] title];
-}
-
-- (void)tableView:(CPTableView)aTableView setObjectValue:(id)aValue forTableColumn:(CPTableColumn)aColumn row:(int)aRow
-{
-    if (aTableView === foldersTable)
-        [_folders[aRow] setName:aValue];
-    else if ([aColumn identifier] === @"title")
-        [_notes[aRow] rename:aValue];
-
-    [self save];
-}
-
-- (void)tableViewSelectionDidChange:(CPNotification)aNotification
-{
-    if ([aNotification object] === foldersTable)
-        [self reloadNotes];
-    else
-        [self showNote];
+    [self showNotes];
 }
 
 /* --- what the user does ---------------------------------------------- */
 
-- (@action)addFolder:(id)sender
-{
-    var folder = [NTFolder newFolderNamed:@"New folder" inContext:[self context]];
-
-    [self save];
-    [self select:folder in:_folders of:foldersTable];
-}
-
-- (@action)removeFolder:(id)sender
-{
-    [[self selectedFolder] remove];
-    [self save];
-}
-
+/* A note is made by its folder, so not by the notes' controller, which
+   knows of no folder: the controller takes the note in when the context
+   tells of it. */
 - (@action)addNote:(id)sender
 {
     var folder = [self selectedFolder];
@@ -220,58 +141,56 @@
     if (folder == nil)
         return;
 
+    /* or the search may hide it */
+    [searchField setStringValue:@""];
+    [self showNotes];
+
     var note = [folder addNoteTitled:@"New note"];
 
-    [self save];
-    [self select:note in:_notes of:notesTable];
+    [managedObjectContext processPendingChanges];
+    [notesController setSelectedObjects:[note]];
     [theWindow makeFirstResponder:titleField];
-}
-
-- (@action)removeNote:(id)sender
-{
-    [[self selectedNote] remove];
-    [self save];
 }
 
 - (@action)search:(id)sender
 {
-    [self reloadNotes];
-}
-
-- (@action)titleChanged:(id)sender
-{
-    [[self selectedNote] rename:[titleField stringValue]];
-    [self save];
-}
-
-- (@action)textChanged:(id)sender
-{
-    [[self selectedNote] write:[textField stringValue]];
-    [self save];
+    [self showNotes];
 }
 
 - (@action)undo:(id)sender
 {
-    [[[self context] undoManager] undo];
-    [self save];
+    [[managedObjectContext undoManager] undo];
 }
 
 - (@action)redo:(id)sender
 {
-    [[[self context] undoManager] redo];
-    [self save];
+    [[managedObjectContext undoManager] redo];
 }
 
 /* --- saving ---------------------------------------------------------- */
+
+/* Every change is saved at once, whoever made it - a controller, a bound
+   field, an undo: after the event that made it. */
+- (void)objectsDidChange:(CPNotification)aNotification
+{
+    if (_saveIsWaiting)
+        return;
+
+    _saveIsWaiting = YES;
+
+    [[aNotification object] performBlock:function()
+    {
+        _saveIsWaiting = NO;
+        [self save];
+    }];
+}
 
 /* -save: answers at once: the objects in memory are saved.  The store
    writes what changed to IndexedDB after it and says when it is there. */
 - (void)save
 {
-    var context = [self context],
+    var context = [_container viewContext],
         error = nil;
-
-    [context processPendingChanges];
 
     if (![context hasChanges])
         return;

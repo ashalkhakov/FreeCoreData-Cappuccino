@@ -41,17 +41,32 @@
     return [CPURL URLWithString:@"coredata://stores/"];
 }
 
-/* <name>.momd among the main bundle's resources (mirrors Apple's
-   name-only initializer; a bundle cannot be asked what it holds, so the
-   models it would merge are not looked for). */
+/* <name>.momd / <name>.mom in the main bundle, else the bundle's
+   merged model (mirrors Apple's name-only initializer).  A bundle cannot
+   be asked what it holds: one whose Info.plist names its models
+   (CPManagedObjectModels) is believed, and one that names none is asked
+   for both. */
 + (CPManagedObjectModel)_modelNamed:(CPString)name
 {
-    var path = [[CPBundle mainBundle] pathForResource:name + @".momd"];
+    var bundle = [CPBundle mainBundle],
+        listed = [CPManagedObjectModel _modelNamesInBundle:bundle],
+        candidates = [name + @".momd", name + @".mom"];
 
-    if (path == nil)
+    for (var index = 0; index < candidates.length; index++)
+    {
+        if (listed.length > 0 && ![listed containsObject:candidates[index]])
+            continue;
+
+        var model = [[CPManagedObjectModel alloc] initWithContentsOfURL:[CPManagedObjectModel _URLForModelNamed:candidates[index] inBundle:bundle]];
+
+        if (model != nil)
+            return model;
+    }
+
+    if (!listed.length)
         return nil;
 
-    return [[CPManagedObjectModel alloc] initWithContentsOfURL:[CPURL URLWithString:path]];
+    return [CPManagedObjectModel mergedModelFromBundles:[bundle]];
 }
 
 - (id)initWithName:(CPString)name

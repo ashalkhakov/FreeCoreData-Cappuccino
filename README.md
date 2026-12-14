@@ -5,16 +5,18 @@ translation of [FreeCoreData](https://github.com/ashalkhakov/FreeCoreData),
 the GNUstep port of Apple's Core Data, into Objective-J.
 
 The model, contexts, the coordinator and the stores are here, with
-FreeCoreData's tests translated alongside; the AppKit controllers are not
-yet. `docs/DESIGN.md` has what is done and the order of the rest.
+FreeCoreData's tests translated alongside, and AppKit's object and array
+controllers work with an entity. `docs/DESIGN.md` has what is done and
+the order of the rest.
 [ODataKit for Cappuccino](https://github.com/ashalkhakov/ODataKit-Cappuccino)
 is a store over an OData v4 service built on it.
 
 ![Notes, the sample application: folders, their notes and a note's text](docs/images/notes.png)
 
 [Examples/Notes](Examples/Notes) is the application in the picture: a
-XIB's window, a compiled model, generated classes, and the notes kept in
-the browser's IndexedDB.
+XIB's window and array controllers, each with its entity, the tables and
+fields bound to them, a compiled model, generated classes, and the notes
+kept in the browser's IndexedDB.
 
 ## How it relates to FreeCoreData
 
@@ -59,6 +61,22 @@ An application imports an entity's `Classes/<Class>+CoreDataProperties.j`,
 which imports the class: `<Class>+CoreDataClass.j`, generated once, or the
 application's own `<Class>.j` for a Category/Extension entity.
 
+A Cappuccino bundle cannot be asked what its `Resources` hold, so the
+application's `Info.plist` names its compiled models:
+
+```xml
+<key>CPManagedObjectModels</key>
+<array>
+    <string>Model.momd</string>
+</array>
+```
+
+`+[CPManagedObjectModel mergedModelFromBundles:]` reads those (nil: the
+main bundle's), `+mergedModelFromBundles:forStoreMetadata:` finds among
+them and their versions the one a store was made with, and
+`-[CPPersistentContainer initWithName:]` finds the model of its name. A
+model is also read by its URL:
+
 ```objj
 @import <CoreData/CoreData.j>
 
@@ -78,7 +96,7 @@ keeps. The one for an application's data is IndexedDB's, which a
 container opens:
 
 ```objj
-var container = [[CPPersistentContainer alloc] initWithName:@"Notes" managedObjectModel:model];
+var container = [[CPPersistentContainer alloc] initWithName:@"Notes"];   // Notes.momd, by the Info.plist
 
 [container loadPersistentStoresWithCompletionHandler:function(description, error)
 {
@@ -112,6 +130,34 @@ objects fill in when their rows arrive:
 ```
 
 Both work with every store, at once with those that answer at once.
+
+### Controllers with an entity
+
+`<CoreData/CoreDataAppKit.j>`, imported beside `CoreData.j`, teaches
+AppKit's `CPObjectController` and `CPArrayController` what
+`NSObjectController` and `NSArrayController` do with Core Data. In a XIB
+that is an array controller in entity mode with its context bound, and
+table columns bound to it; `nib2cib` needs nothing more:
+
+```xml
+<arrayController mode="entity" entityName="Note" automaticallyPreparesContent="YES" id="notes">
+    <connections>
+        <binding destination="-2" name="managedObjectContext" keyPath="managedObjectContext" id="b1"/>
+    </connections>
+</arrayController>
+```
+
+Such a controller fetches its entity's objects (`-fetch:`,
+`-fetchWithRequest:merge:error:`, with its `fetchPredicate` and, an array
+controller, its sort descriptors), `add:` and `insert:` insert a new
+object into the context, `remove:` deletes from it, and once it has
+fetched it follows the context: objects inserted, deleted or changed
+elsewhere, by an undo too, come and go in its content. With a store that
+takes its time the fetch is an asynchronous one: `-isFetching` says that
+it is awaited, `-fetchError` why it failed. A controller that prepares
+its content fetches when it is given its context, which in a browser is
+often after the cib is loaded.
+
 `docs/DESIGN.md` has what is done and what is next.
 
 ## Building and testing

@@ -52,8 +52,11 @@
    output is read by the same tests (`Tests/CDModelUnarchiverTest.j`,
    `Tests/CDModelUnarchiverFCDTest.j`). FreeCoreData's momc generates
    the entities' classes in Objective-J (`momc --codegen --objj`):
-   `Tests/CDGeneratedClassesTest.j` uses what it made. Still owed: the
-   bundle methods.
+   `Tests/CDGeneratedClassesTest.j` uses what it made. A bundle's
+   models are those its Info.plist names (`CPManagedObjectModels`):
+   `+mergedModelFromBundles:`, `+mergedModelFromBundles:forStoreMetadata:`
+   and the container given only a name read them
+   (`Tests/CDModelBundleTest.j`).
 3. **Context on the in-memory store** (done): object IDs, the stores, the
    coordinator, the managed object, the context with saving, undo,
    validation, delete propagation, merging and parent contexts, the merge
@@ -99,16 +102,30 @@
    own is in `Tests/CDIndexedDBPersistentStoreTest.j` and
    `Tests/CDStoreRequestsTest.j`. Waiting for migration: the history a
    migrated store keeps (four tests, `later_test…`).
-7. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
-   nib2cib's attributes for them, one of FreeCoreData's examples as the
-   demonstration. The fetched results controller
-   (`CPFetchedResultsController`, with FreeCoreData's tests of it) is
-   translated: it needs no AppKit, a table's or a collection view's data
-   source is its delegate.
-   `Examples/Notes` is a first application: a XIB's window, a compiled
-   model, generated classes, the IndexedDB store through a container,
-   undo. It was run in Chromium (store opened, notes added, the page
-   loaded again, the notes still there).
+7. **AppKit** (done):
+   `CPObjectController` and `CPArrayController` with an entity
+   (`CoreData/CPObjectController+CoreData.j`,
+   `CPArrayController+CoreData.j`, imported with
+   `<CoreData/CoreDataAppKit.j>`; `CoreData.j` stays Foundation's only
+   and runs under Node). They are categories on AppKit's classes, with
+   what is added to AppKit's own methods wrapped around them, so that a
+   XIB's own controllers are the ones that work. The behaviour is that of
+   GNUstep's controllers as FreeCoreData uses them (gnustep-patches,
+   `libs-gui/controller-entity-mode`, checked there against AppKit), and
+   `Tests/CDControllerEntityTest.j` follows that patch's test, under Node
+   with AppKit loaded. nib2cib needed nothing: it reads `mode="entity"`,
+   `entityName`, `usesLazyFetching` and the `managedObjectContext`
+   binding already (`Tests/Fixtures/EntityControllers.xib` and its cib).
+   `Examples/Notes` is the demonstration: a XIB's window and two array
+   controllers with their entities, tables and fields bound to them, a
+   compiled model found through the bundle, generated classes, the
+   IndexedDB store through a container, undo. `Examples/Notes/check.js`
+   uses it in a Chromium without a window (controllers fetched, folders
+   and notes added, renamed, searched, removed and brought back by undo,
+   the page loaded again and everything still there). The fetched results
+   controller (`CPFetchedResultsController`, with FreeCoreData's tests of
+   it) needs no AppKit: a table's or a collection view's data source is
+   its delegate. Not here: one of FreeCoreData's own examples translated.
 8. **Continuous integration** (`.github/workflows/tests.yml`: Foundation
    built from the fork at `Cappuccino.pin`, then every test file under
    Node; its steps were first run in a clean clone), and the differences listed below kept
@@ -163,7 +180,9 @@ each main object as it is translated.
   templates, its version identifiers.
 - **Decides** whether it is compatible with a store's metadata (by the
   entities' version hashes).
-- **Does** merge models, copy itself deeply (through a keyed archive).
+- **Does** merge models, read those a bundle's Info.plist names, find
+  among them the one a store was made with, copy itself deeply (through a
+  keyed archive).
 - **Collaborates with** CPEntityDescription.
 
 ### CPEntityDescription — structurer
@@ -266,6 +285,23 @@ each main object as it is translated.
   it waits and, when the store answers, closes its books on those changes
   and no others (`-_writeSaveInFlight:error:`).
 
+### CPObjectController and CPArrayController, with an entity — controllers
+
+- **Know** their entity's name, fetch predicate and context, whether a
+  fetch is awaited and why the last one failed; and, as ever, their
+  content, and an array controller its arrangement and selection.
+- **Decide** which of the objects a context tells of belong in the
+  content: those of the entity or a subentity that the fetch predicate
+  accepts and that are not deleted; and that content which is bound is
+  its owner's, neither followed nor deleted unless the binding says so.
+- **Do** fetching (at once, or through an asynchronous fetch when a store
+  takes its time), inserting a new object for `add:` and `insert:`,
+  deleting what is removed, following the context once they have fetched.
+- **Collaborate with** the context, `CPFetchRequest`,
+  `CPAsynchronousFetchRequest`, the views bound to them. Nothing of the
+  application's is decided there: in `Examples/Notes` which notes a list
+  is of is `NTNote`'s predicate, and a note is made by its folder.
+
 ### CDIndexedDBPersistentStore — service provider
 
 - **Knows** the database its URL names, once the class has opened and
@@ -332,7 +368,9 @@ each main object as it is translated.
 
 - **Knows** its name, model, coordinator, view context and the
   descriptions of its stores.
-- **Decides** where a store is that nobody placed: under its name.
+- **Decides** where a store is that nobody placed: under its name; and
+  which model is its own: the one of its name in the main bundle, else
+  the bundle's models merged.
 - **Does** have each described store added, and make contexts for work
   apart from the view's.
 - **Collaborates with** the coordinator, `CPPersistentStoreDescription`
@@ -553,8 +591,35 @@ each main object as it is translated.
   as with any atomic store opened twice.
 - A container's default store is the IndexedDB one where there is
   IndexedDB (the JSON one under Node), at `coredata://stores/<name>`:
-  there are no directories and no SQLite. A model is looked for as
-  `<name>.momd` in the main bundle only.
+  there are no directories and no SQLite.
+- A bundle's models are those its Info.plist names under
+  `CPManagedObjectModels` (resource names such as `Notes.momd`, or one
+  name): a Cappuccino bundle is a URL that knows its Info.plist and
+  cannot list its resources, where FreeCoreData asks the bundle for every
+  `.mom` and `.momd`. The versions of a `.momd` that
+  `+mergedModelFromBundles:forStoreMetadata:` tries are those its
+  `VersionInfo.plist` has hashes of. A bundle that was not loaded has its
+  Info.plist read with a synchronous request, as a model is. A container
+  given a name asks a bundle that names no models for `<name>.momd` and
+  `<name>.mom`, and is refused when there is neither, where FreeCoreData's
+  would have the empty model that merging nothing gives.
+- The controllers' entity mode is in categories on AppKit's
+  `CPObjectController` and `CPArrayController`
+  (`<CoreData/CoreDataAppKit.j>`), where GNUstep has it in AppKit itself;
+  what a category cannot hold as an instance variable is a property of
+  the object. Port only: with a store that takes its time
+  `-fetchWithRequest:merge:error:` answers YES when the fetch is begun
+  and the content comes later (`-isFetching`, `-fetchError`); a
+  controller that prepares its content fetches when it is given a
+  context, because a browser's context is often there only after the cib
+  is loaded; a binding's `CPDeletesObjectsOnRemoveBindingsOption` has
+  removed objects of bound content deleted; updated members are arranged
+  again when the controller `automaticallyRearrangesObjects`; and an
+  object the context tells of as updated after it was deleted (its
+  relationships emptied by the deletion, at the save too) is not taken
+  in. `add:` is done at once, as Cappuccino's is, not on the next pass of
+  the run loop. `usesLazyFetching` is kept and changes nothing: there is
+  no fetch read in batches yet.
 - An entity whose class a compiled model names `NSManagedObject` is of
   the default class, `CPManagedObject`: FreeCoreData's momc writes the
   name the model's source has, where Xcode's leaves it out.
@@ -659,6 +724,16 @@ whole, MATCHES matching the whole string, `-[CPNumber decimalValue]`,
 numeric string comparison, `-[CPURL query]`. The fixes to `CFDictionary`
 (the key `__proto__`) and `CFData` (empty data) do not reach a test run
 under Node, whose runtime package has its own copy of both files.
+
+Found with the controllers and not fixed (in AppKit, which this
+repository takes from npm): `-[CPArrayController add:]` and `-insert:`
+ask for `-newObject` only when the controller prepares its content, and
+for `-_defaultNewObject` otherwise, so that is the method the entity
+mode is wrapped around; an array controller's `contentSet` binding
+copies the set, so objects added through the controller do not reach a
+to-many relationship it is bound to (why Notes fetches a folder's notes
+with a predicate); `automaticallyRearrangesObjects` is kept and not
+used.
 
 Not in the fork yet, and worked around here until they are:
 `FETCH(...)` in an expression's format and a fetch expression
