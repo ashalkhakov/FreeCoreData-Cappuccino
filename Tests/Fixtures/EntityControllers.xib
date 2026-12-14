@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="24127" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none">
+    <dependencies>
+        <deployment version="101200" identifier="macosx"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="24127"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <objects>
+        <customObject id="-2" userLabel="File's Owner" customClass="CDControllersOwner">
+            <connections>
+                <outlet property="people" destination="people" id="o-people"/>
+                <outlet property="managers" destination="managers" id="o-managers"/>
+                <outlet property="person" destination="person" id="o-person"/>
+                <outlet property="idle" destination="idle" id="o-idle"/>
+                <outlet property="plain" destination="plain" id="o-plain"/>
+            </connections>
+        </customObject>
+        <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+        <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+        <arrayController mode="entity" entityName="Person" automaticallyPreparesContent="YES" automaticallyRearrangesObjects="YES" id="people" userLabel="People">
+            <connections>
+                <binding destination="-2" name="managedObjectContext" keyPath="managedObjectContext" id="b-people"/>
+            </connections>
+        </arrayController>
+        <arrayController mode="entity" entityName="Manager" automaticallyPreparesContent="YES" usesLazyFetching="YES" id="managers" userLabel="Managers">
+            <connections>
+                <binding destination="-2" name="managedObjectContext" keyPath="managedObjectContext" id="b-managers"/>
+            </connections>
+        </arrayController>
+        <objectController mode="entity" entityName="Person" automaticallyPreparesContent="YES" id="person" userLabel="Person">
+            <connections>
+                <binding destination="-2" name="managedObjectContext" keyPath="managedObjectContext" id="b-person"/>
+            </connections>
+        </objectController>
+        <arrayController mode="entity" entityName="Person" id="idle" userLabel="Idle">
+            <connections>
+                <binding destination="-2" name="managedObjectContext" keyPath="managedObjectContext" id="b-idle"/>
+            </connections>
+        </arrayController>
+        <arrayController objectClassName="CPMutableDictionary" automaticallyPreparesContent="YES" id="plain" userLabel="Plain"/>
+    </objects>
+</document>
