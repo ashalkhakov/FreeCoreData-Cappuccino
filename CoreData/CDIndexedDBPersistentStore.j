@@ -69,6 +69,27 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     return parseInt(String(reference).substring(1), 10) || 0;
 };
 
+/* The database answers outside an event, and nothing turns the run loop
+   after it: what the answer's handler or a notification's observers ask
+   of the loop - a view to lay itself out and draw, a controller to
+   fetch - would wait for the user's next event.  So what the database
+   calls turns the loop when it is done, as CPURLConnection does after
+   its delegate's. */
+var CDIndexedDBAnswer = function(/* Function */ answer)
+{
+    return function(event)
+    {
+        try
+        {
+            answer(event);
+        }
+        finally
+        {
+            [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
+        }
+    };
+};
+
 /* An atomic store kept in the browser's IndexedDB: a database named by
    the store's URL.  The core is synchronous and IndexedDB is not, so the
    two meet at the edges.
@@ -165,7 +186,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
                 header = transaction.objectStore(CDIndexedDBInfo).get(CDIndexedDBHeaderKey),
                 info = transaction.objectStore(CDIndexedDBInfo).getAll();
 
-            transaction.oncomplete = function()
+            transaction.oncomplete = CDIndexedDBAnswer(function()
             {
                 /* The history's transactions are kept beside the header. */
                 var history = (info.result || []).filter(function(record)
@@ -175,11 +196,11 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 
                 CDIndexedDBConnections.set(name, { database: database, header: header.result || nil, objects: objects.result || [], history: history });
                 handler(nil);
-            };
-            transaction.onerror = transaction.onabort = function()
+            });
+            transaction.onerror = transaction.onabort = CDIndexedDBAnswer(function()
             {
                 handler(CDIndexedDBError(CPPersistentStoreOpenError, @"The store's database could not be read", transaction.error));
-            };
+            });
         };
 
     /* A migration's destination, kept in memory: there is nothing to
@@ -209,10 +230,10 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     {
         read(request.result);
     };
-    request.onerror = request.onblocked = function()
+    request.onerror = request.onblocked = CDIndexedDBAnswer(function()
     {
         handler(CDIndexedDBError(CPPersistentStoreOpenError, @"The store's database could not be opened", request.error));
-    };
+    });
 }
 
 /* The document of a database that was read: its header, and until a
@@ -363,11 +384,11 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     connection.objects = migrated.objects || [];
     connection.history = migrated.history || [];
 
-    transaction.oncomplete = function()
+    transaction.oncomplete = CDIndexedDBAnswer(function()
     {
         [center postNotificationName:CDIndexedDBStoreDidWriteNotification object:storeClass];
-    };
-    transaction.onerror = transaction.onabort = function(event)
+    });
+    transaction.onerror = transaction.onabort = CDIndexedDBAnswer(function(event)
     {
         if (event && event.preventDefault)
             event.preventDefault();
@@ -378,7 +399,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         transaction.CDReported = YES;
         [center postNotificationName:CDIndexedDBStoreDidFailToWriteNotification object:storeClass
             userInfo:@{ CPUnderlyingErrorKey: CDIndexedDBError(CPMigrationError, @"The migrated store could not be written", transaction.error) }];
-    };
+    });
 
     return YES;
 }
@@ -704,11 +725,11 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         return NO;
     }
 
-    transaction.oncomplete = function()
+    transaction.oncomplete = CDIndexedDBAnswer(function()
     {
         [center postNotificationName:CDIndexedDBStoreDidWriteNotification object:store];
-    };
-    transaction.onerror = transaction.onabort = function(event)
+    });
+    transaction.onerror = transaction.onabort = CDIndexedDBAnswer(function(event)
     {
         if (event && event.preventDefault)
             event.preventDefault();
@@ -719,7 +740,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         transaction.CDReported = YES;
         [center postNotificationName:CDIndexedDBStoreDidFailToWriteNotification object:store
             userInfo:@{ CPUnderlyingErrorKey: CDIndexedDBError(CPPersistentStoreSaveError, @"The store's changes could not be written", transaction.error) }];
-    };
+    });
 
     return YES;
 }

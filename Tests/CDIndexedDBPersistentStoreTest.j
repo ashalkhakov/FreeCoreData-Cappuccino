@@ -419,6 +419,49 @@ var CDIDBStoreNumber = 0;
     [self assert:[@"inbox"] equals:[[self fetch:@"Folder" in:[self openedContext]] valueForKey:@"title"]];
 }
 
+/* The database answers outside an event, when nothing turns the run
+   loop: what the handler of an added store, or an observer of a write,
+   asks of the loop - as a table told to reload its data does - is done
+   when the answer is, not at the user's next event.  Only the database's
+   turns are taken here, never the loop's. */
+- (void)testTheRunLoopIsTurnedAfterTheDatabaseAnswers
+{
+    var coordinator = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model],
+        description = [CPPersistentStoreDescription persistentStoreDescriptionWithURL:url],
+        loop = [CPRunLoop mainRunLoop],
+        answered = NO,
+        doneAfterAnswer = NO,
+        doneAfterWrite = NO;
+
+    [description setType:CDIndexedDBStoreType];
+    [coordinator addPersistentStoreWithDescription:description completionHandler:function(aDescription, error)
+    {
+        answered = YES;
+        [loop performBlock:function() { doneAfterAnswer = YES; } argument:nil order:0 modes:[CPDefaultRunLoopMode]];
+    }];
+
+    CDIDBSettle();
+    [self assertTrue:answered message:@"the handler is called"];
+    [self assertTrue:doneAfterAnswer message:@"what the handler asked of the run loop is done"];
+
+    var context = [[CPManagedObjectContext alloc] init],
+        center = [CPNotificationCenter defaultCenter],
+        observer = [center addObserverForName:CDIndexedDBStoreDidWriteNotification object:nil queue:nil usingBlock:function(note)
+        {
+            [loop performBlock:function() { doneAfterWrite = YES; } argument:nil order:0 modes:[CPDefaultRunLoopMode]];
+        }];
+
+    [context setPersistentStoreCoordinator:coordinator];
+    [self insertFolder:@"inbox" withItems:[] in:context];
+    [self assertTrue:[context save:nil]];
+    [self assertFalse:doneAfterWrite message:@"the database has not written yet"];
+
+    CDIDBSettle();
+    [center removeObserver:observer];
+    [self assert:1 equals:written message:@"the write is told of"];
+    [self assertTrue:doneAfterWrite message:@"what the write's observer asked of the run loop is done"];
+}
+
 /* --- batch requests: done on the nodes, and written ------------------ */
 
 /* What the database is asked to write, awaited. */
