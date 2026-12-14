@@ -36,18 +36,8 @@ CDMigrationObjectsOfCollection = function(value)
     if ([value isKindOfClass:[CPArray class]])
         return value;
 
-    // CAPPUCCINO: -[CPEnumerator allObjects] answers an empty array unless a subclass has one of its own, where NSEnumerator's goes through -nextObject.
     if ([value respondsToSelector:@selector(objectEnumerator)])
-    {
-        var enumerator = [value objectEnumerator],
-            objects = [],
-            object;
-
-        while ((object = [enumerator nextObject]) != nil)
-            objects.push(object);
-
-        return objects;
-    }
+        return [[value objectEnumerator] allObjects];
 
     return nil;
 };

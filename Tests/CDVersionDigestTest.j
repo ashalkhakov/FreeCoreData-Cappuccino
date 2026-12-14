@@ -41,4 +41,52 @@
     [self assert:@"15c405fb15ded693109b969bb92f881c" equals:[self hexOf:[attribute versionHash]]];
 }
 
+/* A hash is data, archived with what holds it (a model in a store, a
+   mapping model): by Foundation, and read as well from an archive written
+   when this framework archived data itself, in base64. */
+- (void)testAHashIsArchived
+{
+    var digest = _CPCoreDataDigestForComponents([@"Caf\u00e9"]),
+        unarchived = [CPKeyedUnarchiver unarchiveObjectWithData:[CPKeyedArchiver archivedDataWithRootObject:@{ @"Entity": digest }]];
+
+    [self assert:[self hexOf:digest] equals:[self hexOf:[unarchived objectForKey:@"Entity"]]];
+}
+
+- (void)testAHashArchivedInBase64IsRead
+{
+    var digest = _CPCoreDataDigestForComponents([@"Caf\u00e9"]),
+        data = [CPData data],
+        archiver = [[CPKeyedArchiver alloc] initForWritingWithMutableData:data];
+
+    [archiver setClassName:@"CPData" forClass:[CDDataArchivedInBase64 class]];
+    [archiver encodeObject:[[CDDataArchivedInBase64 alloc] initWithData:digest] forKey:@"root"];
+    [archiver finishEncoding];
+
+    var unarchived = [CPKeyedUnarchiver unarchiveObjectWithData:data];
+
+    [self assertTrue:[unarchived isKindOfClass:[CPData class]]];
+    [self assert:[self hexOf:digest] equals:[self hexOf:unarchived]];
+}
+
+@end
+
+/* Data as this framework archived it before Foundation did. */
+@implementation CDDataArchivedInBase64 : CPObject
+{
+    CPData _data;
+}
+
+- (id)initWithData:(CPData)aData
+{
+    if (self = [super init])
+        _data = aData;
+
+    return self;
+}
+
+- (void)encodeWithCoder:(CPCoder)coder
+{
+    [coder encodeObject:[CPData dataWithBytes:[[_data bytes] copy]].base64() forKey:@"CP.base64"];
+}
+
 @end

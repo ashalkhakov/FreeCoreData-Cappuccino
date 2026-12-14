@@ -36,19 +36,16 @@ function CPInvalidAbstractInvocation(anObject, aSelector)
 if (typeof CPObjectInaccessibleException === "undefined")
     CPObjectInaccessibleException = @"CPObjectInaccessibleException";
 
-// CAPPUCCINO: CPData cannot be archived (it has no -encodeWithCoder:), so
-// neither can what holds one: a mapping model's version hashes, a binary
-// attribute's default value.  It is archived by its bytes, in base64.
-@implementation CPData (CDCoding)
+/* Data is archived by Foundation, by its raw string. An archive written
+   before Foundation archived data (a model kept in a JSON or an IndexedDB
+   store, with its version hashes) has the bytes in base64, under a key of
+   this framework's: it is still read. */
+var CDDataInitWithCoder = method_getImplementation(class_getInstanceMethod([CPData class], @selector(initWithCoder:)));
 
-- (id)initWithCoder:(CPCoder)coder
+class_addMethod([CPData class], @selector(initWithCoder:), function(self, _cmd, coder)
 {
-    return [CPData dataWithBase64:[coder decodeObjectForKey:@"CP.base64"] || @""];
-}
+    if ([coder containsValueForKey:@"CP.base64"])
+        return [CPData dataWithBase64:[coder decodeObjectForKey:@"CP.base64"] || @""];
 
-- (void)encodeWithCoder:(CPCoder)coder
-{
-    [coder encodeObject:[self base64] forKey:@"CP.base64"];
-}
-
-@end
+    return CDDataInitWithCoder(self, _cmd, coder);
+}, "");

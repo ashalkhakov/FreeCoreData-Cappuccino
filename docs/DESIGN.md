@@ -708,9 +708,10 @@ each main object as it is translated.
   before the model was kept, whose model no bundle has, is refused
   (`CPMigrationMissingSourceModelError`) until it has been opened with
   its own model and saved.
-- `CPData` is archived here (`CoreData/CoreDataUtilities.j`, by its
-  bytes in base64): Cappuccino's cannot be, and a mapping model's version
-  hashes are data.
+- `CPData` is archived by Foundation (the fork's), by its raw string: a
+  mapping model's version hashes are data. An archive written when this
+  framework archived data itself, by its bytes in base64 under
+  `CP.base64`, is still read (`CoreData/CoreDataUtilities.j`).
 - What FreeCoreData's migration does with the file manager a store's
   class does (`CDJSONPersistentStore.j`): `+_emptyStoreAtURL:options:`
   before a manager writes into a destination,
@@ -757,38 +758,46 @@ compare an absent object with every member when the object's `UID` tells
 whether it is equal to another (it has a `UID` of its own, or
 `CPObject`'s `-isEqual:`): without it every insertion into a context
 cost as much as the context held, and 2500 objects inserted and related
-took 11 seconds, not half of one.
+took 11 seconds, not half of one. And, found here and fixed there since:
+`-[CPEnumerator allObjects]` for an enumerator that has only
+`-nextObject`; the archiving of `CPData`; the archiving of a built-in
+function's expression, whose operand is the class `CPPredicateUtilities`
+(a constant that is a class is archived by its name); and the functions
+`uppercase:` and `lowercase:`, which this framework no longer adds
+(`canonical:` it still does, in
+`CoreData/CPDerivedAttributeDescription.j`).
 
 The pin also carries what the OData client (`../ODataKit-Cappuccino`)
 needs: requests that copy with their own headers and have a timeout,
 predicate formats that keep a dotted key path and a collection operator
 whole, MATCHES matching the whole string, `-[CPNumber decimalValue]`,
-numeric string comparison, `-[CPURL query]`. The fixes to `CFDictionary`
-(the key `__proto__`) and `CFData` (empty data) do not reach a test run
-under Node, whose runtime package has its own copy of both files.
+numeric string comparison, `-[CPURL query]`, functions that compute with
+a `CPDecimalNumber`'s value, LIKE as NSPredicate reads it, a decimal
+equal to a plain number of its value, sorting that asks a sort
+descriptor to compare, `CPCountedSet` in `Foundation.j`. The fixes to
+`CFDictionary` (the key `__proto__`), `CFData` (empty data) and `CFURL`
+(an `@` in a path) do not reach a test run under Node, whose runtime
+package has its own copy of those files.
 
-Found with the controllers and not fixed (in AppKit, which this
-repository takes from npm): `-[CPArrayController add:]` and `-insert:`
-ask for `-newObject` only when the controller prepares its content, and
-for `-_defaultNewObject` otherwise, so that is the method the entity
-mode is wrapped around; an array controller's `contentSet` binding
-copies the set, so objects added through the controller do not reach a
-to-many relationship it is bound to (why Notes fetches a folder's notes
-with a predicate); `automaticallyRearrangesObjects` is kept and not
-used.
+Found with the controllers, and fixed in the fork's AppKit, which does
+not reach this repository (it takes AppKit from npm), so the
+workarounds stay: `-[CPArrayController add:]` and `-insert:` ask for
+`-newObject` only when the controller prepares its content, and for
+`-_defaultNewObject` otherwise, so that is the method the entity mode
+is wrapped around (with the fix `-newObject` is always asked, and
+`CPObjectController`'s asks for `-_defaultNewObject`: the object is
+still made once); an array controller's `contentSet` binding copies the
+set, so objects added through the controller do not reach a to-many
+relationship it is bound to (why Notes fetches a folder's notes with a
+predicate). Not fixed there: `automaticallyRearrangesObjects` is kept
+and not used.
 
 Not in the fork yet, and worked around here until they are:
 `FETCH(...)` in an expression's format and a fetch expression
-(`CoreData/CPFetchRequestExpression.j`), `-[CPEnumerator allObjects]`,
-which answers nothing for an enumerator that has only `-nextObject`,
-`CPOrderedSet` (`CoreData/CPOrderedSet.j`), `CPProgress`
+(`CoreData/CPFetchRequestExpression.j`, which is Core Data's and stays
+here), `CPOrderedSet` (`CoreData/CPOrderedSet.j`), `CPProgress`
 (`CoreData/CPProgress.j`, what an asynchronous result has of it), key-value validation
-(`-validateValue:forKey:error:`), the archiving of a built-in function's
-expression (`uppercase:` and the others: its operand is the class
-`CPPredicateUtilities`, which no archiver can encode;
-`CoreData/CPDerivedAttributeDescription.j` has the class archived as an
-empty object that gives way to the class when read), the archiving of
-`CPData` (`CoreData/CoreDataUtilities.j`), and the runtime's
+(`-validateValue:forKey:error:`), and the runtime's
 `method_setImplementation()`, which changes the method's record but not
 the function a message is sent to. The runtime comes from npm, not from
 the fork, so a fix there needs the fork's Objective-J built too.

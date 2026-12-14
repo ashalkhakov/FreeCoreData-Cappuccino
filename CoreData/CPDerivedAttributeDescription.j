@@ -20,10 +20,10 @@
 
 /* Cappuccino's +[CPExpression expressionForFunction:arguments:] accepts
    a function name only when CPPredicateUtilities answers its selector.
-   This category supplies the derived-attribute functions (uppercase:,
-   lowercase:, canonical:; now: is Cappuccino's own) so that models can be
-   built with the same code as on Apple platforms - and makes the
-   expressions evaluate correctly outside CoreData as well. */
+   This category supplies the derived-attribute function Foundation has
+   not, canonical: (uppercase:, lowercase: and now: are Cappuccino's own),
+   so that models can be built with the same code as on Apple platforms -
+   and makes the expression evaluate correctly outside CoreData as well. */
 
 var canonicalString = function(/* CPString */ value)
 {
@@ -34,38 +34,9 @@ var canonicalString = function(/* CPString */ value)
 
 @implementation CPPredicateUtilities (CoreDataDerivedAttributeFunctions)
 
-+ (CPString)uppercase:(CPString)aString
-{
-    return [aString uppercaseString];
-}
-
-+ (CPString)lowercase:(CPString)aString
-{
-    return [aString lowercaseString];
-}
-
 + (CPString)canonical:(CPString)aString
 {
     return canonicalString(aString);
-}
-
-// CAPPUCCINO: a built-in function's expression cannot be archived: its
-// operand is the class CPPredicateUtilities itself, which the archiver asks
-// to encode itself, and a class answers no coding.  The class is archived
-// as an object of its own with nothing in it, and the object read back
-// gives way to the class.
-+ (void)encodeWithCoder:(CPCoder)coder
-{
-}
-
-- (id)initWithCoder:(CPCoder)coder
-{
-    return [self init];
-}
-
-- (id)awakeAfterUsingCoder:(CPCoder)coder
-{
-    return [CPPredicateUtilities class];
 }
 
 @end
