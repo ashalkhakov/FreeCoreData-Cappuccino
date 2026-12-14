@@ -18,6 +18,11 @@ XIB's window and array controllers, each with its entity, the tables and
 fields bound to them, a compiled model, generated classes, and the notes
 kept in the browser's IndexedDB.
 
+[Examples/Staffbook](Examples/Staffbook) is FreeCoreData's example of the
+same name, translated: a roster through a persistent container, an editor
+that is a child context, batch insert, update and delete with the merge
+that follows them, and a chart drawn from an asynchronous fetch.
+
 ## How it relates to FreeCoreData
 
 Each file in `CoreData/` is the translation of the file of the same name in
