@@ -677,6 +677,78 @@ function RegistrationTestFetch(context)
     [self assert:@"item 0" equals:[[context objectWithID:revertedID] valueForKey:@"name"]];
 }
 
+/* What a save deleted it lets go of, and does not tell of again: no
+   objects-did-change notification follows the save, as on Apple.  (An
+   observer that takes updated objects in was handed the deleted ones,
+   with no context.) */
+- (void)testASavesDeletionsAreNotToldOfAfterwardsAsUpdated
+{
+    var folder = [[CPEntityDescription alloc] init];
+    [folder setName:@"Folder"];
+    [folder setManagedObjectClassName:@"CPManagedObject"];
+    var note = [[CPEntityDescription alloc] init];
+    [note setName:@"Note"];
+    [note setManagedObjectClassName:@"CPManagedObject"];
+    var folderName = [[CPAttributeDescription alloc] init];
+    [folderName setName:@"name"];
+    [folderName setAttributeType:CPStringAttributeType];
+    [folderName setOptional:YES];
+    var noteName = [folderName copy];
+    var notes = [[CPRelationshipDescription alloc] init];
+    [notes setName:@"notes"];
+    [notes setDestinationEntity:note];
+    [notes setMaxCount:0];
+    [notes setOptional:YES];
+    [notes setDeleteRule:CPCascadeDeleteRule];
+    var inFolder = [[CPRelationshipDescription alloc] init];
+    [inFolder setName:@"folder"];
+    [inFolder setDestinationEntity:folder];
+    [inFolder setMaxCount:1];
+    [inFolder setOptional:YES];
+    [inFolder setDeleteRule:CPNullifyDeleteRule];
+    [notes setInverseRelationship:inFolder];
+    [inFolder setInverseRelationship:notes];
+    [folder setProperties:@[ folderName, notes ]];
+    [note setProperties:@[ noteName, inFolder ]];
+    var model = [[CPManagedObjectModel alloc] init];
+    [model setEntities:@[ folder, note ]];
+    var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model];
+    [psc addPersistentStoreWithType:CPInMemoryStoreType configuration:nil URL:nil options:nil error:nil];
+    var context = [[CPManagedObjectContext alloc] initWithConcurrencyType:CPMainQueueConcurrencyType];
+    [context setPersistentStoreCoordinator:psc];
+
+    var f = [CPEntityDescription insertNewObjectForEntityForName:@"Folder" inManagedObjectContext:context];
+    [f setValue:@"F" forKey:@"name"];
+    var n = [CPEntityDescription insertNewObjectForEntityForName:@"Note" inManagedObjectContext:context];
+    [n setValue:@"N" forKey:@"name"];
+    [n setValue:f forKey:@"folder"];
+    var error = nil;
+    [self assertTrue:[context save:@ref(error)]];
+
+    [context deleteObject:f];
+    [context processPendingChanges];
+
+    var posted = [CPMutableArray array];
+    var observer = [[CPNotificationCenter defaultCenter]
+        addObserverForName:CPManagedObjectContextObjectsDidChangeNotification
+                    object:context
+                     queue:nil
+                usingBlock:function(notification)
+{
+        [posted addObject:[notification userInfo]];
+    }];
+
+    [self assertTrue:[context save:@ref(error)]];
+    [self assertNull:[f managedObjectContext]];
+    [self assertNull:[n managedObjectContext]];
+    [context processPendingChanges];
+
+    [self assert:0 equals:([posted count]) || 0];
+    [self assert:0 equals:([[context updatedObjects] count]) || 0];
+    [self assertFalse:[context hasChanges]];
+    [[CPNotificationCenter defaultCenter] removeObserver:observer];
+}
+
 - (void)fileStore_testStringConstantsHaveCoreDataValues
 {
     var expected = @{

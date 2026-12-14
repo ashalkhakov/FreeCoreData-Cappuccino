@@ -543,7 +543,7 @@
     [self endEvent];
     [self assert:[@"Grace", @"Linus"] equals:[self namesIn:controller]];
 
-    /* the save tells of it once more, as updated: it has no context then */
+    /* nor does the save bring it back (it once told of it again, as updated: FreeCoreData #139) */
     [self assertTrue:[context save:nil]];
     [self endEvent];
     [self assert:[@"Grace", @"Linus"] equals:[self namesIn:controller]];

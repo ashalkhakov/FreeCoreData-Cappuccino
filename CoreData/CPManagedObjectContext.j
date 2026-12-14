@@ -3349,6 +3349,9 @@ function CDStoreServesObjectID(store, objectID)
 /* As Apple's: once the save is told, the objects it deleted have no
    context - an object's context going nil is how one tells it is gone -
    and are no longer its registered objects. */
+/* A saved deletion's object is let go of, and is no change of the
+   context's: the save emptied its relationships, which counted it as
+   updated, but nothing is told of after the save, as on Apple. */
 - (void)_detachSavedDeletions:(CPSet)deleted
 {
     var objects = [deleted allObjects];
@@ -3357,6 +3360,8 @@ function CDStoreServesObjectID(store, objectID)
         if ([objects[index] managedObjectContext] === self)
         {
             [_registeredObjects removeObject:objects[index]];
+            [_updatedObjects removeObject:objects[index]];
+            [_pendingUpdatedObjects removeObject:objects[index]];
             [objects[index] _setManagedObjectContext:nil];
         }
 }
