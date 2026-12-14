@@ -77,7 +77,7 @@ var CDIndexedDBDoorbellNamed = function(/* CPString */ name)
                 {
                     [store _readRemoteChanges];
                 });
-            };
+            };   /* nothing is told here: the reading's own answer turns the run loop */
         }
         catch (exception)
         {
@@ -138,6 +138,27 @@ var CDIndexedDBOptionIsSet = function(/* id */ option)
 var CDIndexedDBReferenceOrder = function(/* id */ reference)
 {
     return parseInt(String(reference).substring(1), 10) || 0;
+};
+
+/* The database answers outside an event, and nothing turns the run loop
+   after it: what the answer's handler or a notification's observers ask
+   of the loop - a view to lay itself out and draw, a controller to
+   fetch - would wait for the user's next event.  So what the database
+   calls turns the loop when it is done, as CPURLConnection does after
+   its delegate's. */
+var CDIndexedDBAnswer = function(/* Function */ answer)
+{
+    return function(event)
+    {
+        try
+        {
+            answer(event);
+        }
+        finally
+        {
+            [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
+        }
+    };
 };
 
 /* An atomic store kept in the browser's IndexedDB: a database named by
@@ -289,7 +310,10 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
             /* A database that is shared is one store to every stack on
                it: the first to open it says which (the store's UUID is
                in its objects' IDs and its history's tokens), where a
-               store alone on its database says at its first save. */
+               store alone on its database says at its first save.
+               Not turned after (CDIndexedDBAnswer): the transaction is
+               still the database's, and what the loop runs is the
+               application's. */
             if (shared)
                 header.onsuccess = function()
                 {
@@ -297,7 +321,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
                         transaction.objectStore(CDIndexedDBInfo).put(claimed = { "version": 1, "UUID": [[CPUUID UUID] UUIDString] }, CDIndexedDBHeaderKey);
                 };
 
-            transaction.oncomplete = function()
+            transaction.oncomplete = CDIndexedDBAnswer(function()
             {
                 /* The history's transactions are kept beside the header. */
                 var history = (info.result || []).filter(function(record)
@@ -307,11 +331,11 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 
                 CDIndexedDBConnections.set(name, { database: database, header: header.result || claimed, objects: objects.result || [], history: history });
                 handler(nil);
-            };
-            transaction.onerror = transaction.onabort = function()
+            });
+            transaction.onerror = transaction.onabort = CDIndexedDBAnswer(function()
             {
                 handler(CDIndexedDBError(CPPersistentStoreOpenError, @"The store's database could not be read", transaction.error));
-            };
+            });
         };
 
     /* A migration's destination, kept in memory: there is nothing to
@@ -341,10 +365,10 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     {
         read(request.result);
     };
-    request.onerror = request.onblocked = function()
+    request.onerror = request.onblocked = CDIndexedDBAnswer(function()
     {
         handler(CDIndexedDBError(CPPersistentStoreOpenError, @"The store's database could not be opened", request.error));
-    };
+    });
 }
 
 /* The document of a database that was read: its header, and until a
@@ -391,6 +415,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     var info = connection.database.transaction([CDIndexedDBInfo], "readwrite").objectStore(CDIndexedDBInfo),
         stored = info.get(CDIndexedDBHeaderKey);
 
+    /* Within its transaction, and tells nothing: not CDIndexedDBAnswer's. */
     stored.onsuccess = function()
     {
         var counted = ["nextObjectID", "historyTransaction", "historyChange"];
@@ -514,11 +539,11 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     connection.objects = migrated.objects || [];
     connection.history = migrated.history || [];
 
-    transaction.oncomplete = function()
+    transaction.oncomplete = CDIndexedDBAnswer(function()
     {
         [center postNotificationName:CDIndexedDBStoreDidWriteNotification object:storeClass];
-    };
-    transaction.onerror = transaction.onabort = function(event)
+    });
+    transaction.onerror = transaction.onabort = CDIndexedDBAnswer(function(event)
     {
         if (event && event.preventDefault)
             event.preventDefault();
@@ -529,7 +554,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         transaction.CDReported = YES;
         [center postNotificationName:CDIndexedDBStoreDidFailToWriteNotification object:storeClass
             userInfo:@{ CPUnderlyingErrorKey: CDIndexedDBError(CPMigrationError, @"The migrated store could not be written", transaction.error) }];
-    };
+    });
 
     return YES;
 }
@@ -948,7 +973,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         });
     };
 
-    transaction.oncomplete = function()
+    transaction.oncomplete = CDIndexedDBAnswer(function()
     {
         finished();
         [center postNotificationName:CDIndexedDBStoreDidWriteNotification object:store];
@@ -956,8 +981,8 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 
         if (outcome.changed)
             [store _tellOfRemoteChanges];
-    };
-    transaction.onerror = transaction.onabort = function(event)
+    });
+    transaction.onerror = transaction.onabort = CDIndexedDBAnswer(function(event)
     {
         if (event && event.preventDefault)
             event.preventDefault();
@@ -981,7 +1006,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 
         if (outcome.changed)
             [store _tellOfRemoteChanges];
-    };
+    });
 
     return YES;
 }
@@ -1110,13 +1135,12 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     }
 }
 
-/* What another stack wrote is in the store now.  Posted from the
-   database's own event, after which an application waits for nothing:
-   the run loop is turned as it is after any event. */
+/* What another stack wrote is in the store now.  Told when the
+   database's transaction that read it is over, in what the database
+   calls then (CDIndexedDBAnswer): the run loop is turned after it. */
 - (void)_tellOfRemoteChanges
 {
     [self _postRemoteChangeNotificationIfEnabled];
-    [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
 }
 
 /* Reads what other stacks wrote since the store last looked, in a
@@ -1173,7 +1197,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         }
     };
 
-    transaction.oncomplete = transaction.onerror = transaction.onabort = finished;
+    transaction.oncomplete = transaction.onerror = transaction.onabort = CDIndexedDBAnswer(finished);
 }
 
 /* Within a transaction of the database's, which no other stack's write
@@ -1181,7 +1205,15 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
    written (or always, for a reading: batch nil) the history is, and the
    rows of the transactions the store has not got.  Then, in one event,
    the store is made current (-_takeNews:...) and the batch is written,
-   its transactions numbered after the database's last. */
+   its transactions numbered after the database's last.
+
+   These answers are not CDIndexedDBAnswer's: they are the middle of the
+   database's transaction, in which nothing is told to anyone, and the
+   run loop would have the application's own code run there - a save's
+   write queued behind this one is as it should be, but what it throws
+   would abort the transaction, and what it reads between two answers is
+   a store half told.  The loop is turned when the transaction is over,
+   where the notifications are posted. */
 - (void)_reconcileInTransaction:(Object)transaction batch:(Object)batch outcome:(Object)outcome
 {
     var store = self,

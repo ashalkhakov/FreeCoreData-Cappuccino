@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSManagedObjectModel_CurrentVersionName</key>
+    <string>EmployeeDirectory</string>
+    <key>NSManagedObjectModel_VersionHashes</key>
+    <dict>
+	<key>EmployeeDirectory</key>
+	<dict>
+	    <key>Contractor</key>
+	    <data>
++bHn3pedBLFG0wHQ6ZNbig==</data>
+	    <key>Department</key>
+	    <data>
+h4UPqyMKtOSmSu+gvdZunA==</data>
+	    <key>Employee</key>
+	    <data>
+GoG5IRm1cvS97ne9DLB4Kw==</data>
+	    <key>Person</key>
+	    <data>
+BmbJOdR/KzaV3NZtROOfiw==</data>
+	    <key>Project</key>
+	    <data>
+1WR8brbbHYuian8ntytabg==</data>
+	</dict>
+    </dict>
+</dict>
+</plist>
