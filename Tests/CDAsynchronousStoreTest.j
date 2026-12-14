@@ -505,13 +505,16 @@
     [self assert:@"Ada" equals:[manager valueForKey:@"name"]];
 
     [manager addObserver:observer forKeyPath:@"reports" options:0 context:nil];
+    [self assertFalse:[manager _awaitsRelationshipForKey:@"reports"] message:@"nobody has read it"];
     [self assert:0 equals:[[manager valueForKey:@"reports"] count]];
+    [self assertTrue:[manager _awaitsRelationshipForKey:@"reports"] message:@"empty because it is not here yet"];
     [self assert:0 equals:[[manager valueForKey:@"reports"] count]];
     [self assert:1 equals:[store waitingCount] message:@"asked for once"];
 
     [store deliver];
 
     [self assert:1 equals:[observer changes]];
+    [self assertFalse:[manager _awaitsRelationshipForKey:@"reports"] message:@"it has arrived"];
     [self assert:2 equals:[[manager valueForKey:@"reports"] count]];
     [self assertFalse:[manager isUpdated]];
 
@@ -519,6 +522,28 @@
 
     [self assert:[@"Edsger", @"Grace"] equals:names message:@"their rows came with it"];
     [manager removeObserver:observer forKeyPath:@"reports"];
+}
+
+/* A to-many with no members is told from one still awaited. */
+- (void)testAnEmptyToManyThatArrivedIsNotAwaited
+{
+    var objectID = [store serverHas:[CPDictionary dictionaryWithObjectsAndKeys:@"Ada", @"name"] ofEntity:entity reference:@"ada"],
+        person = [context objectWithID:objectID];
+
+    [person valueForKey:@"name"];
+    [self assertTrue:[person _awaitsRow]];
+    [store deliver];
+    [self assertFalse:[person _awaitsRow]];
+
+    [self assert:0 equals:[[person valueForKey:@"reports"] count]];
+    [self assertTrue:[person _awaitsRelationshipForKey:@"reports"]];
+    [self assertFalse:[person _awaitsRelationshipForKey:@"manager"] message:@"another relationship is not"];
+
+    [store deliver];
+
+    [self assert:0 equals:[[person valueForKey:@"reports"] count]];
+    [self assertFalse:[person _awaitsRelationshipForKey:@"reports"] message:@"empty, and known to be"];
+    [self assert:0 equals:[store waitingCount]];
 }
 
 /* Validation reads every property; a relationship nobody has read or

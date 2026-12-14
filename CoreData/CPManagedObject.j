@@ -1668,9 +1668,24 @@ function _valueIsEmpty(property, value)
     return NO;
 }
 
+/* Port only.  Whether the object's row - its attributes and its
+   to-ones - has been asked of a store that takes its time and is not
+   here yet: the object reads as empty until it is. */
 - (BOOL)_awaitsRow
 {
     return !!_awaitsRow;
+}
+
+/* Port only.  The same of a relationship the store answers apart from
+   the row, a to-many's members above all: YES from when the
+   relationship was first read (which asks the store for it) until it
+   arrives, or is known not to.  Until then a to-many reads as empty,
+   and this is how to tell that from one that has no members; whoever
+   observes the key is told when it arrives.  NO for a relationship
+   nobody has read yet, and for a store that answers at once. */
+- (BOOL)_awaitsRelationshipForKey:(CPString)key
+{
+    return _awaitedRelationships != nil && !!_awaitedRelationships[key];
 }
 
 /* The row has arrived, or will not: the object is read again from the
