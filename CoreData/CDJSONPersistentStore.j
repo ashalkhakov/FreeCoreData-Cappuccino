@@ -15,6 +15,8 @@
 @import "CPRelationshipDescription.j"
 
 @class CPManagedObject
+@class CPManagedObjectModel
+@class CDModelCopyArchiver
 @global CPStoreTypeKey
 @global CPStoreUUIDKey
 
@@ -250,6 +252,7 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     Object _document;   /* what was read, until it is loaded */
     int    _nextReference;
     BOOL   _unreadable;
+    id     _archivedModel;   /* nil until asked for, NO when there is none */
 }
 
 /* Where the document is kept: a subclass keeps it elsewhere
@@ -337,6 +340,80 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
 + (BOOL)destroyStoreAtURL:(CPURL)url options:(CPDictionary)options error:(@ref)error
 {
     return [self _removeDocumentAtURL:url];
+}
+
+/* The model the store at this URL was written with, or nil: what a
+   migration migrates from.  As FreeCoreData's SQLite store keeps it in the
+   store itself, the document has it ("model", the model's keyed archive):
+   a model built in code is in no bundle, and no bundle can be listed
+   here. */
++ (CPManagedObjectModel)_cachedModelForPersistentStoreWithURL:(CPURL)url options:(CPDictionary)options
+{
+    var document = (url != nil) ? [self _readDocumentAtURL:url] : nil,
+        model = nil;
+
+    if (document == nil || document === CDJSONStoreUnreadable || typeof document.model !== "string")
+        return nil;
+
+    try
+    {
+        model = [[[CPKeyedUnarchiver alloc] initForReadingWithData:[CPData dataWithRawString:document.model]] decodeObjectForKey:@"root"];
+    }
+    catch (exception)
+    {
+        /* An archive that cannot be read is simply no cache. */
+        model = nil;
+    }
+
+    return [model isKindOfClass:[CPManagedObjectModel class]] ? model : nil;
+}
+
+/* --- what stands for the file manager in a migration ------------------
+
+   FreeCoreData migrates a store into a file beside it and moves that over
+   the store's.  A store here is not always a file, so its class is asked:
+   to empty what a migration writes into, where an automatic migration of
+   the store at a URL writes, to put what was written there in the store's
+   place, and to forget a migration that failed. */
+
++ (void)_emptyStoreAtURL:(CPURL)url options:(CPDictionary)options
+{
+    [self _removeDocumentAtURL:url];
+}
+
+/* Named so that its extension stays the store's own, as FreeCoreData's. */
++ (CPURL)_migrationDestinationURLForStoreAtURL:(CPURL)url
+{
+    var location = [url absoluteString],
+        extension = [[url path] pathExtension];
+
+    if ([extension length] > 0 && [location hasSuffix:@"." + extension])
+        return [CPURL URLWithString:location.substring(0, location.length - extension.length - 1) + @"~migrated." + extension];
+
+    return [CPURL URLWithString:location + @"~migrated"];
+}
+
++ (BOOL)_replaceStoreAtURL:(CPURL)url withMigratedStoreAtURL:(CPURL)migratedURL error:(@ref)error
+{
+    var document = [self _readDocumentAtURL:migratedURL];
+
+    if (document == nil || document === CDJSONStoreUnreadable || ![self _writeDocument:document atURL:url])
+    {
+        if (error)
+            @deref(error) = [CPError errorWithDomain:CPCocoaErrorDomain code:CPMigrationError
+                                            userInfo:@{ CPLocalizedDescriptionKey: @"The migrated store could not be put in the store's place" }];
+
+        return NO;
+    }
+
+    [self _removeDocumentAtURL:migratedURL];
+
+    return YES;
+}
+
++ (void)_abandonMigrationOfStoreAtURL:(CPURL)url toURL:(CPURL)migratedURL
+{
+    [self _removeDocumentAtURL:migratedURL];
 }
 
 - (CPString)type
@@ -530,15 +607,48 @@ var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, enco
     return { "type": [entity name], "id": [self referenceObjectForObjectID:[node objectID]], "values": values };
 }
 
+/* The model the store's objects conform to, as the document keeps it
+   (+_cachedModelForPersistentStoreWithURL:options:), nil when it cannot be
+   archived: archived once, the model of a coordinator does not change. */
+- (CPString)_archivedModel
+{
+    if (_archivedModel === undefined || _archivedModel === nil)
+    {
+        _archivedModel = NO;
+
+        try
+        {
+            var data = [CPData data],
+                archiver = [[CDModelCopyArchiver alloc] initForWritingWithMutableData:data];
+
+            [archiver encodeObject:[[self persistentStoreCoordinator] managedObjectModel] forKey:@"root"];
+            [archiver finishEncoding];
+            _archivedModel = [data rawString];
+        }
+        catch (exception)
+        {
+            /* nothing to keep: such a store is not migrated by itself */
+        }
+    }
+
+    return _archivedModel || nil;
+}
+
 /* What the document says of the store itself. */
 - (Object)_documentHeader
 {
-    return {
-        "version": 1,
-        "UUID": [self identifier],
-        "nextObjectID": _nextReference,
-        "metadata": encodeValue([self metadata])
-    };
+    var header = {
+            "version": 1,
+            "UUID": [self identifier],
+            "nextObjectID": _nextReference,
+            "metadata": encodeValue([self metadata])
+        },
+        model = [self _archivedModel];
+
+    if (model != nil)
+        header.model = model;
+
+    return header;
 }
 
 - (BOOL)save:(@ref)error

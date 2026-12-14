@@ -29,6 +29,8 @@
 
 @class CPManagedObjectContext
 @class CPManagedObject
+@class CPMappingModel
+@class CPMigrationManager
 @class CPOrderedSet
 @global _CPValidateDerivedAttributesInModel
 
@@ -138,8 +140,8 @@ function CDCoordinatorError(code, description)
 }
 
 /* Checks whether the store at storeURL is compatible with the
-   coordinator's model.  There is no migration here yet, so a store made
-   with another model is refused, whatever the options ask for. */
+   coordinator's model, and performs an in-place automatic migration when
+   requested. Returns NO with an error when the store is incompatible. */
 - (BOOL)_checkVersionCompatibilityOfStoreClass:(Class)aClass type:(CPString)storeType configuration:(CPString)configuration URL:(CPURL)storeURL options:(CPDictionary)options error:(@ref)error
 {
     if (storeURL == nil)
@@ -157,15 +159,104 @@ function CDCoordinatorError(code, description)
     if ([_model isConfiguration:configuration compatibleWithStoreMetadata:metadata])
         return YES;
 
-    if (error)
+    if (![[options objectForKey:CPMigratePersistentStoresAutomaticallyOption] boolValue])
     {
-        if (![[options objectForKey:CPMigratePersistentStoresAutomaticallyOption] boolValue])
+        if (error)
             @deref(error) = CDCoordinatorError(CPPersistentStoreIncompatibleVersionHashError, @"The model used to open the store is incompatible with the one used to create the store");
-        else
-            @deref(error) = CDCoordinatorError(CPMigrationMissingSourceModelError, @"Can't find source model for migration");
+
+        return NO;
     }
 
-    return NO;
+    /* FreeCoreData looks through the bundles' models first
+       (+mergedModelFromBundles:forStoreMetadata:); a bundle cannot be
+       listed here.  So it is the model the store itself was written with,
+       which is where Apple looks too (its Z_MODELCACHE): a model built in
+       code, or one whose compiled copy is no longer in any bundle, is
+       otherwise a store nothing can migrate. */
+    var sourceModel = nil;
+
+    if ([aClass respondsToSelector:@selector(_cachedModelForPersistentStoreWithURL:options:)])
+        sourceModel = [aClass _cachedModelForPersistentStoreWithURL:storeURL options:options];
+
+    if (sourceModel == nil)
+    {
+        if (error)
+            @deref(error) = CDCoordinatorError(CPMigrationMissingSourceModelError, @"Can't find source model for migration");
+
+        return NO;
+    }
+
+    var mappingModel = [CPMappingModel mappingModelFromBundles:nil forSourceModel:sourceModel destinationModel:_model],
+        inferenceError = nil;
+
+    if (mappingModel == nil && [[options objectForKey:CPInferMappingModelAutomaticallyOption] boolValue])
+        mappingModel = [CPMappingModel inferredMappingModelForSourceModel:sourceModel destinationModel:_model error:@ref(inferenceError)];
+
+    /* Why none could be inferred, if one was tried, goes with it - as
+       Apple's NSUnderlyingError. */
+    if (mappingModel == nil)
+    {
+        if (error)
+        {
+            var userInfo = [CPMutableDictionary dictionaryWithObject:@"Can't find mapping model for migration" forKey:CPLocalizedDescriptionKey];
+
+            if (inferenceError != nil)
+                [userInfo setObject:inferenceError forKey:CPUnderlyingErrorKey];
+
+            @deref(error) = [CPError errorWithDomain:CPCocoaErrorDomain code:CPMigrationMissingMappingModelError userInfo:userInfo];
+        }
+
+        return NO;
+    }
+
+    /* FreeCoreData migrates into a file beside the store's and moves it
+       over the store's with the file manager.  What a store keeps is not
+       always a file here, so the store's class says where the migrated
+       store goes and puts it in the store's place
+       (CDJSONPersistentStore.j). */
+    if (![aClass respondsToSelector:@selector(_migrationDestinationURLForStoreAtURL:)])
+    {
+        if (error)
+            @deref(error) = CDCoordinatorError(CPMigrationError, [CPString stringWithFormat:@"A store of the type '%@' cannot be migrated in place", storeType]);
+
+        return NO;
+    }
+
+    var temporaryURL = [aClass _migrationDestinationURLForStoreAtURL:storeURL],
+        manager = [[CPMigrationManager alloc] initWithSourceModel:sourceModel destinationModel:_model];
+
+    /* The store's own options go to both ends of the migration.  The
+       migration's own keys do not travel, and neither does read-only: the
+       destination is written to by definition. */
+    var migrationOptions = [CPMutableDictionary dictionary];
+
+    if (options != nil)
+        [migrationOptions addEntriesFromDictionary:options];
+
+    [migrationOptions removeObjectForKey:CPMigratePersistentStoresAutomaticallyOption];
+    [migrationOptions removeObjectForKey:CPInferMappingModelAutomaticallyOption];
+    [migrationOptions removeObjectForKey:CPReadOnlyPersistentStoreOption];
+
+    if (![manager migrateStoreFromURL:storeURL type:storeType options:migrationOptions withMappingModel:mappingModel toDestinationURL:temporaryURL destinationType:storeType destinationOptions:migrationOptions error:error])
+    {
+        [manager reset];
+        [aClass _abandonMigrationOfStoreAtURL:storeURL toURL:temporaryURL];
+
+        return NO;
+    }
+
+    /* Let go of the manager's stores before what is under them is
+       replaced. */
+    [manager reset];
+
+    if (![aClass _replaceStoreAtURL:storeURL withMigratedStoreAtURL:temporaryURL error:error])
+    {
+        [aClass _abandonMigrationOfStoreAtURL:storeURL toURL:temporaryURL];
+
+        return NO;
+    }
+
+    return YES;
 }
 
 /* Stamps the store's metadata with the version hashes and identifiers of
