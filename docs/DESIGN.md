@@ -641,8 +641,13 @@ each main object as it is translated.
   object the context tells of as updated after it was deleted (its
   relationships emptied by the deletion, at the save too) is not taken
   in. `add:` is done at once, as Cappuccino's is, not on the next pass of
-  the run loop. `usesLazyFetching` is kept and changes nothing: there is
-  no fetch read in batches yet.
+  the run loop. `usesLazyFetching` is AppKit's own property, read from
+  the cib and kept, and changes nothing, as in GNUstep's controllers
+  (the patch does nothing with it either). A fetch read in batches
+  (`fetchBatchSize`, `CDBatchFaultingArray`) would not make it mean
+  more: the controller arranges what it fetched, which reads every
+  batch, and the stores a page has (IndexedDB, JSON, memory) are atomic
+  and never read in batches.
 - An entity whose class a compiled model names `NSManagedObject` is of
   the default class, `CPManagedObject`: FreeCoreData's momc writes the
   name the model's source has, where Xcode's leaves it out.
