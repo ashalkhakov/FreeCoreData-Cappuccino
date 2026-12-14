@@ -17,16 +17,23 @@ is a store over an OData v4 service built on it.
 XIB's window and array controllers, each with its entity, the tables and
 fields bound to them, a compiled model, generated classes, and the notes
 kept in the browser's IndexedDB.
+
+![Bulletin: two boards on one store, and the history between them](docs/images/bulletin.png)
+
 [Examples/Bulletin](Examples/Bulletin) is the persistent history at work:
 two stacks on one database, a board each, and what is posted on one
 reaching the other - and the same page in another tab - through the
 store's transaction log.
+
+![EmployeeDirectory: a fetched results controller's sections and its delegate's log](docs/images/employee-directory.png)
 
 [Examples/EmployeeDirectory](Examples/EmployeeDirectory) is FreeCoreData's
 example of that name, translated: entity inheritance, a transient
 property, validation, relationships of every kind, and a fetched results
 controller whose sections fill a table and whose delegate's callbacks are
 logged, with a button a scenario.
+
+![Staffbook: a roster, its editor and a chart](docs/images/staffbook.png)
 
 [Examples/Staffbook](Examples/Staffbook) is FreeCoreData's example of the
 same name, translated: a roster through a persistent container, an editor
