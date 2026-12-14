@@ -31,7 +31,7 @@
    this end. */
 - (CPString)membersDescription
 {
-    var names = [([[self members] allObjects] || []) valueForKey:@"fullName"];
+    var names = [[[self members] allObjects] valueForKey:@"fullName"];
 
     return [[names sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "];
 }

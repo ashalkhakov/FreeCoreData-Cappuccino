@@ -219,7 +219,8 @@
     [self assert:manager same:[report valueForKey:@"manager"]];
     [self assertTrue:[[manager valueForKey:@"reports"] containsObject:report] message:@"the inverse set meanwhile is kept"];
     [self assertTrue:[manager isUpdated]];
-    [self assertNull:[[self rowOf:manager] objectForKey:@"reports"] message:@"and was not saved"];
+    /* an empty to-many is saved as empty, not as nothing (FreeCoreData #143) */
+    [self assert:0 equals:[[[self rowOf:manager] objectForKey:@"reports"] count] || 0 message:@"and was not saved"];
 
     [self saveAndDeliver];
     [self assert:[store referenceObjectForObjectID:[manager objectID]] equals:[[self rowOf:report] objectForKey:@"manager"]];

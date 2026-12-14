@@ -121,11 +121,10 @@ EDEmployeeRaise = 100;
 }
 
 /* The projects' names, in order: the many-to-many relationship, walked
-   from this end.  (A relationship nothing was ever put in is nil until
-   it is saved, as in FreeCoreData.) */
+   from this end. */
 - (CPString)projectsDescription
 {
-    var names = [([[self projects] allObjects] || []) valueForKey:@"name"];
+    var names = [[[self projects] allObjects] valueForKey:@"name"];
 
     return [[names sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "];
 }

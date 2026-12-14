@@ -54,6 +54,8 @@ finish("CPIncrementalStoreTest.j", [
 finish("CPFetchedResultsControllerTest.j", [
     ("    CPUInteger indexes[2] = {section, row};", None,
      "    var indexes = [section, row];"),
+    ("    static CPString *types[] = { @\"?\", @\"insert\", @\"delete\", @\"move\", @\"update\" };", None,
+     "    var types = [@\"?\", @\"insert\", @\"delete\", @\"move\", @\"update\"];"),
 ])
 
 # Cappuccino names the aggregate functions with their colon, as Apple does

@@ -562,6 +562,46 @@ function CPFetchedResultsSameName(name, other)
             sectionChanges.push([section, CPFetchedResultsChangeInsert, sectionIndex]);
     }
 
+    /* As Apple's: the objects that changed are told of, and no other.
+       One that changed moved if it changed sections, or if its place
+       among the objects that did not change is another - so an object
+       only shifted by an insertion, a deletion or another's move is not
+       told of, and one that changed but kept its place is updated.
+       Insertions, then moves (by where they were), then updates. */
+    var oldRanks = [[CDValueMap alloc] init],
+        newRanks = [[CDValueMap alloc] init],
+        moves = [],
+        updates = [],
+        rank = 0;
+
+    for (index = 0; index < _fetchedObjects.length; index++)
+    {
+        var object = _fetchedObjects[index];
+
+        if ([newIndexPaths objectForKey:object] == nil)
+            continue;
+
+        if ([changed containsObject:object])
+            [oldRanks setObject:rank forKey:object];
+        else
+            rank++;
+    }
+
+    rank = 0;
+
+    for (index = 0; index < newObjects.length; index++)
+    {
+        var object = newObjects[index];
+
+        if ([oldIndexPaths objectForKey:object] == nil)
+            continue;
+
+        if ([changed containsObject:object])
+            [newRanks setObject:rank forKey:object];
+        else
+            rank++;
+    }
+
     for (index = 0; index < newObjects.length; index++)
     {
         var object = newObjects[index],
@@ -569,12 +609,28 @@ function CPFetchedResultsSameName(name, other)
             newIndexPath = [newIndexPaths objectForKey:object];
 
         if (oldIndexPath == nil)
+        {
             objectChanges.push([object, CPFetchedResultsChangeInsert, newIndexPath]);
-        else if (![oldIndexPath isEqual:newIndexPath])
-            objectChanges.push([object, CPFetchedResultsChangeMove, oldIndexPath, newIndexPath]);
-        else if ([changed containsObject:object])
-            objectChanges.push([object, CPFetchedResultsChangeUpdate, oldIndexPath]);
+            continue;
+        }
+
+        if (![changed containsObject:object])
+            continue;
+
+        var oldSection = [[oldSections objectAtIndex:[oldIndexPath indexAtPosition:0]] name],
+            newSection = [[newSections objectAtIndex:[newIndexPath indexAtPosition:0]] name],
+            sectionChanged = !(oldSection === newSection || [oldSection isEqual:newSection]),
+            moved = sectionChanged || [oldRanks objectForKey:object] !== [newRanks objectForKey:object];
+
+        (moved ? moves : updates).push([object, moved ? CPFetchedResultsChangeMove : CPFetchedResultsChangeUpdate, oldIndexPath, newIndexPath]);
     }
+
+    /* Two collected changes, by the index path each was at. */
+    moves.sort(function(a, b)
+    {
+        return [a[2] compare:b[2]];
+    });
+    objectChanges = objectChanges.concat(moves, updates);
 
     if (!objectChanges.length && !sectionChanges.length)
     {
@@ -613,7 +669,9 @@ function CPFetchedResultsSameName(name, other)
             else if (type === CPFetchedResultsChangeMove)
                 [_delegate controller:self didChangeObject:change[0] atIndexPath:indexPath forChangeType:type newIndexPath:newIndexPath];
             else
-                [_delegate controller:self didChangeObject:change[0] atIndexPath:indexPath forChangeType:type newIndexPath:nil];
+                /* An update is told with its index path after the change
+                   too, as on Apple. */
+                [_delegate controller:self didChangeObject:change[0] atIndexPath:indexPath forChangeType:type newIndexPath:newIndexPath];
         }
     }
 

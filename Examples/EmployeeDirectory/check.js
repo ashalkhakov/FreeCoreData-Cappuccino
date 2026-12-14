@@ -325,25 +325,25 @@ async function main()
         /* Move Department: a move across sections */
         check("an employee's row is selected by a click", await select("Bob Brown"), await selected());
         lines = await press("moveDepartment:");
-        check("Move Department: the delegate is told of a move to the other section, and of those whose place changed with it", same(lines, ["", "-- Bob Brown moves to Sales --", will, D + "object Fisher move (0.2 -> 0.1)", D + "object Brown move (0.1 -> 1.0)", D + "object Clarke move (1.0 -> 1.1)", did]), said(lines));
+        check("Move Department: the delegate is told of a move to the other section, and of no object that only shifted", same(lines, ["", "-- Bob Brown moves to Sales --", will, D + "object Brown move (0.1 -> 1.0)", did]), said(lines));
         check("the sections follow, and the employee is still the selected one", (await sections()) === "Engineering(2): Anderson Fisher; Sales(2): Brown Clarke" && (await selected()) === "Bob Brown" && (await shown()).split("\n")[3] === "#Sales (2)", (await sections()) + " / " + (await selected()));
         check("the to-many relationship follows its inverse", await page.evaluate(`objj_msgSend(objj_msgSend(objj_msgSend(EDDepartment, 'departmentNamed:inContext:', 'Sales', ${context}), 'employees'), 'allObjects').map(employee => objj_msgSend(employee, 'lastName')).sort().join()`) === "Brown,Clarke");
 
         /* Give Raise: an update */
         lines = await press("giveRaise:");
-        check("Give Raise: the delegate is told of an update where the employee is", same(lines, ["", "-- Bob Brown gets a raise --", will, D + "object Brown update (1.0 -> -)", did]), said(lines));
+        check("Give Raise: the delegate is told of an update, with the index path the employee keeps", same(lines, ["", "-- Bob Brown gets a raise --", will, D + "object Brown update (1.0 -> 1.0)", did]), said(lines));
         check("and the table shows the salary", (await shown()).split("\n")[4] === "Bob Brown|4100|Apollo", (await shown()).split("\n")[4]);
 
         /* a section goes with its last employee, and comes back */
         await select("Carol Clarke");
         lines = await press("moveDepartment:");
-        check("moving one of two out of Sales is a move", same(lines, ["", "-- Carol Clarke moves to Engineering --", will, D + "object Clarke move (1.1 -> 0.1)", D + "object Fisher move (0.1 -> 0.2)", did]), said(lines));
+        check("moving one of two out of Sales is a move", same(lines, ["", "-- Carol Clarke moves to Engineering --", will, D + "object Clarke move (1.1 -> 0.1)", did]), said(lines));
         await select("Bob Brown");
         lines = await press("moveDepartment:");
-        check("moving the last one out: the delegate is told the section is deleted", same(lines, ["", "-- Bob Brown moves to Engineering --", will, D + "section 'Sales' delete at 1", D + "object Brown move (1.0 -> 0.1)", D + "object Clarke move (0.1 -> 0.2)", D + "object Fisher move (0.2 -> 0.3)", did]), said(lines));
+        check("moving the last one out: the delegate is told the section is deleted", same(lines, ["", "-- Bob Brown moves to Engineering --", will, D + "section 'Sales' delete at 1", D + "object Brown move (1.0 -> 0.1)", did]), said(lines));
         check("and the table has one section", (await shown()).split("\n").filter(line => line[0] === "#").join() === "#Engineering (4)" && (await sections()) === "Engineering(4): Anderson Brown Clarke Fisher", await sections());
         lines = await press("moveDepartment:");
-        check("moving one back: the delegate is told the section is inserted", same(lines, ["", "-- Bob Brown moves to Sales --", will, D + "section 'Sales' insert at 1", D + "object Clarke move (0.2 -> 0.1)", D + "object Fisher move (0.3 -> 0.2)", D + "object Brown move (0.1 -> 1.0)", did]), said(lines));
+        check("moving one back: the delegate is told the section is inserted", same(lines, ["", "-- Bob Brown moves to Sales --", will, D + "section 'Sales' insert at 1", D + "object Brown move (0.1 -> 1.0)", did]), said(lines));
         await select("Carol Clarke");
         await press("moveDepartment:");
         check("the directory is as it was, with the new employee", (await sections()) === "Engineering(2): Anderson Fisher; Sales(2): Brown Clarke", await sections());
@@ -360,7 +360,7 @@ async function main()
         check("Validation Demo: a missing value and the model's predicate reject a save", lines.indexOf("rejected (missing lastName, negative salary): Multiple validation errors occurred.") >= 0, said(lines));
         check("then the class's own validator does, with its message", lines.indexOf("rejected (custom -validateSalary:error:): salaries must be a multiple of 100") >= 0, said(lines));
         check("and the fixed values are accepted", lines[lines.length - 1] === "accepted after fixing the values", lines[lines.length - 1]);
-        check("the delegate saw the employee come into a section of no department, be updated there, then move to Sales", same(lines.filter(line => line.indexOf(D) === 0), [will, D + "section '' insert at 0", D + "object null insert (- -> 0.0)", D + "object Anderson move (0.0 -> 1.0)", D + "object Brown move (1.0 -> 2.0)", D + "object Clarke move (1.1 -> 2.1)", did, will, D + "object Evans update (0.0 -> -)", did, will, D + "section '' delete at 0", D + "object Anderson move (1.0 -> 0.0)", D + "object Brown move (2.0 -> 1.0)", D + "object Clarke move (2.1 -> 1.1)", D + "object Evans move (0.0 -> 1.2)", did]), said(lines.filter(line => line.indexOf(D) === 0)));
+        check("the delegate saw the employee come into a section of no department, be updated there, then move to Sales", same(lines.filter(line => line.indexOf(D) === 0), [will, D + "section '' insert at 0", D + "object null insert (- -> 0.0)", did, will, D + "object Evans update (0.0 -> 0.0)", did, will, D + "section '' delete at 0", D + "object Evans move (0.0 -> 1.2)", did]), said(lines.filter(line => line.indexOf(D) === 0)));
         check("the table shows the accepted employee", (await shown()).split("\n").slice(-4).join(" / ") === "#Sales (3) / Bob Brown|4100|Apollo / Carol Clarke|4500|Gemini / Eve Evans|4300", (await shown()).replace(/\n/g, " / "));
         await settled("the accepted employee");
         check("the accepted save left nothing to save", !(await page.evaluate(`objj_msgSend(${context}, 'hasChanges')`)));

@@ -457,6 +457,28 @@ function InverseTestNames(objects)
     return [[[objects valueForKey:@"name"] allObjects] sortedArrayUsingSelector:@selector(compare:)];
 }
 
+/* A to-many of an object just made is an empty set, not nil, as on
+   Apple, and reading it is no change. */
+- (void)testANewObjectsToManyIsEmpty
+{
+    var context = InverseTestContext();
+    var category = InverseTestObject(context, @"InverseCategory", @"C");
+    [context processPendingChanges];
+
+    var products = [category valueForKey:@"products"];
+    [self assertNotNull:products];
+    [self assertTrue:[products isKindOfClass:[CPSet class]]];
+    [self assert:0 equals:([products count]) || 0];
+    [self assert:[CPSet setWithObject:@"x"] equals:[products setByAddingObject:@"x"]];
+    [self assertNotNull:[category primitiveValueForKey:@"products"]];
+    [self assertNull:[[category changedValues] objectForKey:@"products"]];
+
+    var loose = [[CPManagedObject alloc]
+        initWithEntity:[category entity] insertIntoManagedObjectContext:nil];
+    [self assert:0 equals:([[loose valueForKey:@"products"] count]) || 0];
+    [self assertNotNull:[loose valueForKey:@"products"] message:@"one in no context too"];
+}
+
 - (void)testAnObjectAddedToAToManyLeavesItsOldOwner
 {
     /* Apple: a product added to a category's products, by setting the set

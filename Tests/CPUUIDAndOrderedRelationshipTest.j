@@ -409,6 +409,22 @@ function compareUUIDBytes(a, b, unused)
     [self checkOrderedTracksWithStoreType:CPInMemoryStoreType];
 }
 
+/* An ordered to-many of an object just made is an empty ordered set,
+   not nil, as on Apple. */
+- (void)testANewObjectsOrderedToManyIsEmpty
+{
+    var ctx = [self contextWithStoreType:CPInMemoryStoreType
+                                                 coordinator:nil];
+    var playlist =
+        [CPEntityDescription insertNewObjectForEntityForName:@"Playlist"
+                                      inManagedObjectContext:ctx];
+    var tracks = [playlist valueForKey:@"tracks"];
+
+    [self assertNotNull:tracks];
+    [self assertTrue:[tracks isKindOfClass:[CPOrderedSet class]]];
+    [self assert:0 equals:([tracks count]) || 0];
+}
+
 - (void)testMutableOrderedSetValueForKey
 {
     var psc = nil;

@@ -159,4 +159,22 @@
     return [CPMutableSet setWithArray:[self allObjects]];
 }
 
+/* A set made of this one and more is a plain set, as NSSet's is: Cappuccino
+   makes one of the receiver's class, which is a view of a relationship and
+   cannot be made of objects alone. */
+- (id)setByAddingObject:(id)anObject
+{
+    return [CPSet setWithArray:[[self allObjects] arrayByAddingObject:anObject]];
+}
+
+- (id)setByAddingObjectsFromSet:(CPSet)aSet
+{
+    return [self setByAddingObjectsFromArray:[aSet allObjects]];
+}
+
+- (id)setByAddingObjectsFromArray:(CPArray)anArray
+{
+    return [CPSet setWithArray:[[self allObjects] arrayByAddingObjectsFromArray:anArray]];
+}
+
 @end

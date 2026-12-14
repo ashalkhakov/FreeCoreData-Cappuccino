@@ -104,6 +104,8 @@ node Examples/EmployeeDirectory/check.js
   the original leaves the deleted employee in those relationships.
 - Projects are listed by name (the original's order is the store's).
 
-A note on the log: when an object moves, the fetched results controller
-tells its delegate of a move for every object whose index path changed
-with it, as FreeCoreData's does.
+A note on the log: the delegate is told only of the objects that
+changed, as by Apple's controller. An employee who changes departments
+is a move, and the employees who only shift up or down a row for it are
+not told of; a raise is an update, logged with the index path the
+employee keeps on both sides of the arrow (`1.0 -> 1.0`).
