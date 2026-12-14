@@ -300,6 +300,28 @@ function derivedModel(countIsOptional)
                         versionHash]];
 }
 
+/* A derivation is part of its attribute's version hash, and a model read
+   back from its archive - as momc's output is - hashes as it did before:
+   a store's model is found among a bundle's versions by these hashes. */
+- (void)testADerivationsVersionHashSurvivesArchiving
+{
+    var model = derivedModel(YES);
+    var read = [CPKeyedUnarchiver unarchiveObjectWithData:
+        [CPKeyedArchiver archivedDataWithRootObject:model]];
+
+    [self assert:[model entityVersionHashesByName] equals:[read entityVersionHashesByName]];
+
+    var upper =
+        derivedAttribute(@"x", CPStringAttributeType, uppercaseExpression(@"title"));
+    var folded =
+        derivedAttribute(@"x", CPStringAttributeType, canonicalExpression(@"title"));
+    var otherKey =
+        derivedAttribute(@"x", CPStringAttributeType, uppercaseExpression(@"name"));
+
+    [self assert:[folded versionHash] notEqual:[upper versionHash]];
+    [self assert:[otherKey versionHash] notEqual:[upper versionHash]];
+}
+
 /* ------------------------------------------------------------------ */
 /* ------------------------------------------------------------------ */
 

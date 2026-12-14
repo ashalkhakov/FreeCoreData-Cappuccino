@@ -104,6 +104,20 @@ var CDTestProcessInfo = nil,
     return [self _files].existsSync(path);
 }
 
+- (BOOL)_writeString:(CPString)string toFile:(CPString)path
+{
+    try
+    {
+        [self _files].writeFileSync(path, string, "utf8");
+    }
+    catch (exception)
+    {
+        return NO;
+    }
+
+    return YES;
+}
+
 - (BOOL)createDirectoryAtPath:(CPString)path withIntermediateDirectories:(BOOL)createIntermediates attributes:(CPDictionary)attributes error:(@ref)error
 {
     try
@@ -116,6 +130,18 @@ var CDTestProcessInfo = nil,
     }
 
     return YES;
+}
+
+@end
+
+/* A string written to a file, as the tests make a file that is no store. */
+CPUTF8StringEncoding = 4;
+
+@implementation CPString (CDTestFiles)
+
+- (BOOL)writeToFile:(CPString)path atomically:(BOOL)atomically encoding:(unsigned)encoding error:(@ref)error
+{
+    return [[CPFileManager defaultManager] _writeString:self toFile:path];
 }
 
 @end

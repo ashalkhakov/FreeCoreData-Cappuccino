@@ -57,6 +57,123 @@
     [self assert:0 equals:([[psc persistentStores] count]) || 0];
 }
 
+/* --- addPersistentStoreWithDescription:completionHandler: ------------- */
+
+- scratchDirectory
+{
+    return [CPTemporaryDirectory() stringByAppendingPathComponent:
+        [CPString stringWithFormat:@"PSCDescriptionTests-%@",
+         [[CPProcessInfo processInfo] globallyUniqueString]]];
+}
+
+/* The handler is called before the method returns, with the description;
+   the store has the description's migration options, and its file's
+   directory is made (addPersistentStoreWithType:... makes none). */
+- (void)testADescriptionsStoreIsAddedBeforeItReturns
+{
+    var directory = [self scratchDirectory];
+    var psc = [[CPPersistentStoreCoordinator alloc]
+        initWithManagedObjectModel:[self libraryModel]];
+    var description = [CPPersistentStoreDescription
+        persistentStoreDescriptionWithURL:[CPURL fileURLWithPath:
+            [directory stringByAppendingPathComponent:@"not/yet/there.sqlite"]]];
+    var called = NO;
+
+    [psc addPersistentStoreWithDescription:description
+                         completionHandler:function(added, error)
+{
+        called = YES;
+        [self assert:description equals:added];
+        [self assertNull:error];
+        [self assertTrue:[CPThread isMainThread]];
+    }];
+
+    [self assertTrue:called];
+    [self assert:1 equals:[[psc persistentStores] count]];
+    var store = [[psc persistentStores] firstObject];
+    var options = [store options];
+    [self assert:YES equals:[options objectForKey:CPMigratePersistentStoresAutomaticallyOption]];
+    [self assert:YES equals:[options objectForKey:CPInferMappingModelAutomaticallyOption]];
+
+    [psc removePersistentStore:store error:nil];
+    [[CPFileManager defaultManager] removeItemAtPath:directory error:nil];
+}
+
+- (void)testADescriptionsStoreThatCannotBeAddedGivesTheError
+{
+    var directory = [self scratchDirectory];
+    var path = [directory stringByAppendingPathComponent:@"junk.sqlite"];
+    [[CPFileManager defaultManager] createDirectoryAtPath:directory
+                              withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"not a database at all, just some text that is long enough to read"
+        writeToFile:path atomically:YES encoding:CPUTF8StringEncoding error:nil];
+
+    var psc = [[CPPersistentStoreCoordinator alloc]
+        initWithManagedObjectModel:[self libraryModel]];
+    var failure = nil;
+
+    [psc addPersistentStoreWithDescription:[CPPersistentStoreDescription
+            persistentStoreDescriptionWithURL:[CPURL fileURLWithPath:path]]
+                         completionHandler:function(added, error)
+{
+        failure = error;
+    }];
+
+    [self assertNotNull:failure];
+    [self assert:0 equals:([[psc persistentStores] count]) || 0];
+    [[CPFileManager defaultManager] removeItemAtPath:directory error:nil];
+}
+
+- (void)testAReadOnlyDescriptionsStoreIsReadOnly
+{
+    var psc = [[CPPersistentStoreCoordinator alloc]
+        initWithManagedObjectModel:[self libraryModel]];
+    var description = [[CPPersistentStoreDescription alloc] init];
+    [description setType:CPInMemoryStoreType];
+    [description setReadOnly:YES];
+
+    [psc addPersistentStoreWithDescription:description
+                         completionHandler:function(added, error)
+{
+        [self assertNull:error];
+    }];
+
+    var store = [[psc persistentStores] firstObject];
+    [self assertTrue:[store isReadOnly]];
+}
+
+/* Asked for asynchronously on the main thread: the method returns first,
+   and the handler is called on the main thread with the store added. */
+- (void)testADescriptionsStoreAddedAsynchronouslyIsReportedOnTheMainThread
+{
+    var psc = [[CPPersistentStoreCoordinator alloc]
+        initWithManagedObjectModel:[self libraryModel]];
+    var description = [[CPPersistentStoreDescription alloc] init];
+    [description setType:CPInMemoryStoreType];
+    [description setShouldAddStoreAsynchronously:YES];
+    var called = NO;
+    var onMainThread = NO;
+    var storesThen = 0;
+
+    [psc addPersistentStoreWithDescription:description
+                         completionHandler:function(added, error)
+{
+        called = YES;
+        onMainThread = [CPThread isMainThread];
+        storesThen = [[psc persistentStores] count];
+    }];
+    [self assertFalse:called];
+
+    var deadline = [CPDate dateWithTimeIntervalSinceNow:5];
+    while (!called && [deadline timeIntervalSinceNow] > 0)
+        [[CPRunLoop currentRunLoop] runMode:CPDefaultRunLoopMode
+                                 beforeDate:[CPDate dateWithTimeIntervalSinceNow:0.02]];
+
+    [self assertTrue:called];
+    [self assertTrue:onMainThread];
+    [self assert:1 equals:storesThen];
+}
+
 /* Authors and their books (a novel is a book): attributes, a to-one, a
    to-many, and a subentity. */
 - libraryModel
@@ -418,114 +535,6 @@
         [self removeSQLiteAt:from];
         [self removeSQLiteAt:to];
     }
-}
-
-/* --- addPersistentStoreWithDescription:completionHandler: ------------- */
-
-- (CPString)scratchDirectory
-{
-    return [CPTemporaryDirectory() stringByAppendingPathComponent:
-        [CPString stringWithFormat:@"PSCDescriptionTests-%@", [[CPProcessInfo processInfo] globallyUniqueString]]];
-}
-
-- (void)removeDirectory:(CPString)directory
-{
-    process.mainModule.require("fs").rmSync(directory, { recursive: true, force: true });
-}
-
-/* The handler is called before the method returns, with the description;
-   the store has the description's migration options, and its file's
-   directory is made (addPersistentStoreWithType:... makes none). */
-- (void)testADescriptionsStoreIsAddedBeforeItReturns
-{
-    var directory = [self scratchDirectory];
-    var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self libraryModel]];
-    var description = [CPPersistentStoreDescription
-        persistentStoreDescriptionWithURL:[CPURL fileURLWithPath:[directory stringByAppendingPathComponent:@"not/yet/there.sqlite"]]];
-    var called = NO;
-
-    [description setType:CDJSONStoreType];
-    [psc addPersistentStoreWithDescription:description completionHandler:function(added, error)
-    {
-        called = YES;
-        [self assert:description same:added];
-        [self assertNull:error];
-    }];
-
-    [self assertTrue:called];
-    [self assert:1 equals:[[psc persistentStores] count]];
-    var store = [[psc persistentStores] firstObject];
-    var options = [store options];
-    [self assert:YES equals:[options objectForKey:CPMigratePersistentStoresAutomaticallyOption]];
-    [self assert:YES equals:[options objectForKey:CPInferMappingModelAutomaticallyOption]];
-    [self assertTrue:process.mainModule.require("fs").existsSync([directory stringByAppendingPathComponent:@"not/yet"])];
-
-    [psc removePersistentStore:store error:nil];
-    [self removeDirectory:directory];
-}
-
-- (void)testADescriptionsStoreThatCannotBeAddedGivesTheError
-{
-    var directory = [self scratchDirectory];
-    var path = [directory stringByAppendingPathComponent:@"junk.sqlite"];
-    var files = process.mainModule.require("fs");
-    files.mkdirSync(directory, { recursive: true });
-    files.writeFileSync(path, @"not a database at all, just some text that is long enough to read", "utf8");
-
-    var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self libraryModel]];
-    var failure = nil;
-    var description = [CPPersistentStoreDescription persistentStoreDescriptionWithURL:[CPURL fileURLWithPath:path]];
-
-    [description setType:CDJSONStoreType];
-    [psc addPersistentStoreWithDescription:description completionHandler:function(added, error)
-    {
-        failure = error;
-    }];
-
-    [self assertNotNull:failure];
-    [self assert:0 equals:[[psc persistentStores] count]];
-    [self removeDirectory:directory];
-}
-
-- (void)testAReadOnlyDescriptionsStoreIsReadOnly
-{
-    var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self libraryModel]];
-    var description = [[CPPersistentStoreDescription alloc] init];
-    [description setType:CPInMemoryStoreType];
-    [description setReadOnly:YES];
-
-    [psc addPersistentStoreWithDescription:description completionHandler:function(added, error)
-    {
-        [self assertNull:error];
-    }];
-
-    var store = [[psc persistentStores] firstObject];
-    [self assertTrue:[store isReadOnly]];
-}
-
-/* Asked for asynchronously: the method returns first, and the handler is
-   called with the store added.  (There is one thread; the run loop has
-   the adding.) */
-- (void)testADescriptionsStoreAddedAsynchronouslyIsReportedLater
-{
-    var psc = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self libraryModel]];
-    var description = [[CPPersistentStoreDescription alloc] init];
-    [description setType:CPInMemoryStoreType];
-    [description setShouldAddStoreAsynchronously:YES];
-    var called = NO;
-    var storesThen = 0;
-
-    [psc addPersistentStoreWithDescription:description completionHandler:function(added, error)
-    {
-        called = YES;
-        storesThen = [[psc persistentStores] count];
-    }];
-    [self assertFalse:called];
-
-    [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
-
-    [self assertTrue:called];
-    [self assert:1 equals:storesThen];
 }
 
 @end

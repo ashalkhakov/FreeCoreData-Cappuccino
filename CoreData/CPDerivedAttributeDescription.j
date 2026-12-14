@@ -49,6 +49,25 @@ var canonicalString = function(/* CPString */ value)
     return canonicalString(aString);
 }
 
+// CAPPUCCINO: a built-in function's expression cannot be archived: its
+// operand is the class CPPredicateUtilities itself, which the archiver asks
+// to encode itself, and a class answers no coding.  The class is archived
+// as an object of its own with nothing in it, and the object read back
+// gives way to the class.
++ (void)encodeWithCoder:(CPCoder)coder
+{
+}
+
+- (id)initWithCoder:(CPCoder)coder
+{
+    return [self init];
+}
+
+- (id)awakeAfterUsingCoder:(CPCoder)coder
+{
+    return [CPPredicateUtilities class];
+}
+
 @end
 
 /* ------------------------------------------------------------------ */
