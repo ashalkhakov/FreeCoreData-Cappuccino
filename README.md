@@ -24,6 +24,11 @@ property, validation, relationships of every kind, and a fetched results
 controller whose sections fill a table and whose delegate's callbacks are
 logged, with a button a scenario.
 
+[Examples/Staffbook](Examples/Staffbook) is FreeCoreData's example of the
+same name, translated: a roster through a persistent container, an editor
+that is a child context, batch insert, update and delete with the merge
+that follows them, and a chart drawn from an asynchronous fetch.
+
 ## How it relates to FreeCoreData
 
 Each file in `CoreData/` is the translation of the file of the same name in

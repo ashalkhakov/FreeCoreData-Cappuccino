@@ -137,6 +137,11 @@
    presses every scenario's button. It showed that what the IndexedDB
    store's database calls must turn the run loop, or a table reloaded in
    a store's completion handler waits for the next event.
+   `Examples/Staffbook` is FreeCoreData's Staffbook translated, its three
+   XIBs with it: a container, an editor in a child context, the three
+   batch requests with `mergeChangesFromRemoteContextSave:`, a chart from
+   an asynchronous fetch; `Examples/Staffbook/check.js` goes through
+   each, and its README lists what differs from the original.
 8. **Continuous integration** (`.github/workflows/tests.yml`: Foundation
    built from the fork at `Cappuccino.pin`, then every test file under
    Node; its steps were first run in a clean clone), and the differences listed below kept
