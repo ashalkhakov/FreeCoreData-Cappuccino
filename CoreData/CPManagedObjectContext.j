@@ -25,6 +25,9 @@
 @import "CPFetchRequest.j"
 @import "CPProgress.j"
 @import "CPAsynchronousFetchRequest.j"
+@import "CPBatchInsertRequest.j"
+@import "CPBatchUpdateRequest.j"
+@import "CPBatchDeleteRequest.j"
 @import "CPPersistentStoreResult.j"
 @import "CPSaveChangesRequest.j"
 @import "CPPersistentStore.j"
@@ -1490,15 +1493,75 @@ function CDStoreServesObjectID(store, objectID)
     return result;
 }
 
-/* Requests other than fetches and saves - batch changes, history - are
-   not here yet. */
+/* Batch requests go straight to a store through the coordinator;
+   contexts are bypassed entirely, so registered objects stay stale until
+   refreshed or told via mergeChangesFromRemoteContextSave:.
+
+   In FreeCoreData the store has to be an incremental one, as its SQLite
+   store is.  Here the store that stands for SQLite is an atomic one
+   (CDIndexedDBPersistentStore), so any store that takes requests
+   (-executeRequest:withContext:error:) is handed them. */
+- (CPPersistentStoreResult)_executeBatchRequest:(CPPersistentStoreRequest)request error:(@ref)error
+{
+    var coordinator = [self persistentStoreCoordinator];
+
+    /* A delete request built around an entity-name-only fetch request
+       resolves the name here, like executeFetchRequest: does. */
+    if ([request isKindOfClass:[CPBatchDeleteRequest class]])
+    {
+        var fetch = [request fetchRequest];
+
+        if (fetch != nil && [fetch _entityIfResolved] == nil && [fetch entityName] != nil)
+        {
+            var named = [[[coordinator managedObjectModel] entitiesByName] objectForKey:[fetch entityName]];
+
+            if (named == nil)
+                [CPException raise:CPInvalidArgumentException
+                            format:@"executeRequest:error: could not locate an entity named '%@' in this model.", [fetch entityName]];
+
+            [fetch setEntity:named];
+        }
+    }
+
+    var stores = [request affectedStores];
+
+    if (![stores count])
+        stores = [coordinator persistentStores];
+
+    var store = ([stores count] > 0) ? [stores objectAtIndex:0] : nil;
+
+    if (![store isKindOfClass:[CPIncrementalStore class]] && ![store respondsToSelector:@selector(executeRequest:withContext:error:)])
+    {
+        if (error)
+            @deref(error) = [CPError errorWithDomain:CPCocoaErrorDomain
+                                                code:CPPersistentStoreUnsupportedRequestTypeError
+                                            userInfo:[CPDictionary dictionaryWithObject:[CPString stringWithFormat:@"%@ does not support batch requests.", (store != nil) ? CPStringFromClass([store class]) : nil] forKey:CPLocalizedDescriptionKey]];
+
+        return nil;
+    }
+
+    return [store executeRequest:request withContext:self error:error];
+}
+
 - (id)executeRequest:(CPPersistentStoreRequest)request error:(@ref)error
 {
     if ([request isKindOfClass:[CPAsynchronousFetchRequest class]])
         return [self _executeAsynchronousFetchRequest:request error:error];
 
+    /* Port only: a fetch request is a request. */
     if ([request requestType] === CPFetchRequestType && [request isKindOfClass:[CPFetchRequest class]])
         return [self executeFetchRequest:request error:error];
+
+    var type = [request requestType];
+
+    if (type === CPBatchInsertRequestType || type === CPBatchUpdateRequestType || type === CPBatchDeleteRequestType)
+        return [self _executeBatchRequest:request error:error];
+
+    /* History requests take the same store-direct path as batch requests
+       (the batch-delete entity resolution inside it is class-guarded and
+       does not apply). */
+    if (type === CPPersistentHistoryRequestType)
+        return [self _executeBatchRequest:request error:error];
 
     [CPException raise:CPInvalidArgumentException
                 format:@"executeRequest:error: does not support requests of class %@.", CPStringFromClass([request class])];
@@ -2063,6 +2126,18 @@ function CDStoreServesObjectID(store, objectID)
 
         [self _requestProcessPendingChanges];
     }
+}
+
+/* Port only: FreeCoreData has none.  Apple's: every registered object is
+   refreshed from its store, the changes it has kept - what a context
+   does to see what was changed behind its back, by a batch request for
+   one. */
+- (void)refreshAllObjects
+{
+    var objects = [[self registeredObjects] allObjects];
+
+    for (var index = 0; index < objects.length; index++)
+        [self refreshObject:objects[index] mergeChanges:YES];
 }
 
 /* Pending changes are processed as the current event ends - when the run
@@ -3668,6 +3743,12 @@ function CDStoreServesObjectID(store, objectID)
 
         if ([store isKindOfClass:[CPAtomicStore class]])
         {
+            /* Port only: an atomic store that records history is told whose
+               save it is - FreeCoreData's store that does is given the
+               context with the save's request. */
+            if ([store respondsToSelector:@selector(_willSaveChangesOfContext:)])
+                [store _willSaveChangesOfContext:self];
+
             if (![store save:@ref(saveError)])
             {
                 errorStores.push(store);
