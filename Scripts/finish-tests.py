@@ -112,3 +112,99 @@ finish("CPPersistentContainerTest.j", [
     ("    [self assertFalse:wasMainThread];\n", None, ""),
 ])
 
+
+
+def substitute(path, pairs):
+    """Every occurrence of each text, which has to be there."""
+    with open(path) as file:
+        text = file.read()
+    for old, new in pairs:
+        if old not in text:
+            raise ValueError(path + ": no " + old)
+        text = text.replace(old, new)
+    with open(path, "w") as file:
+        file.write(text)
+
+
+# Mapping models.  "in" is JavaScript's word.  The fixtures are compiled
+# beforehand (CLAUDE.md), where FreeCoreData's tests compile them as they
+# run.  Cappuccino's predicate format reads no FETCH(...), so a source
+# expression is built.  The tests of mapc - the mapping model's source
+# written and compiled - wait for a mapc.
+substitute("MappingModelTest.j", [
+    ("var in = ", "var inFolder = "),
+    ("[in set", "[inFolder set"),
+    ("[notes setInverseRelationship:in]", "[notes setInverseRelationship:inFolder]"),
+    ("RenamingTestAttribute(@\"text\", nil), in, nil]", "RenamingTestAttribute(@\"text\", nil), inFolder, nil]"),
+    ("[bundle URLForResource:@\"MappingFixture\" withExtension:@\"cdm\"]", "[self fixtureURLNamed:@\"MappingFixture.cdm\"]"),
+    ("[[property valueExpression] description] ?: @\"\"", "[[property valueExpression] description] || @\"\""),
+    ("[mapping relationshipMappings] ?: @[]", "[mapping relationshipMappings] || @[]"),
+    ("[expression aFunction]", "[expression function]"),
+    ('@"%@.%(%@)"', '@"%@.%@(%@)"'),
+    ("""            shapes[[CPString stringWithFormat:@"%@.%@", [mapping name], [property name]]] =
+                MBExpressionShape([property valueExpression]);""",
+     """            [shapes setObject:MBExpressionShape([property valueExpression])
+                       forKey:[CPString stringWithFormat:@"%@.%@", [mapping name], [property name]]];"""),
+    ("""[CPExpression expressionWithFormat:
+        @"FETCH(FUNCTION($manager, 'fetchRequestForSourceEntityNamed:predicateString:', 'Note', 'TRUEPREDICATE'), FUNCTION($manager, 'sourceContext'), NO)"]""",
+     "CDTestSourceExpression(@\"Note\", @\"TRUEPREDICATE\")"),
+    ("""[CPExpression expressionWithFormat:
+        @"FETCH(FUNCTION($manager, 'fetchRequestForSourceEntityNamed:predicateString:', 'Note', 'text BEGINSWITH \\"keep\\"'), FUNCTION($manager, 'sourceContext'), NO)"]""",
+     "CDTestSourceExpression(@\"Note\", @\"text BEGINSWITH \\\"keep\\\"\")"),
+] + [("- (void)test" + name + "\n", "- (void)later_test" + name + "\n") for name in (
+    "WritingOverAMappingModelKeepsItsStoresUUID",
+    "AMappingModelWrittenHereCompilesBackToWhatItWas",
+    "WhatTheInspectorSetsSurvivesAWrite",
+    "ANewMappingModelStartsWhereXcodesDoes",
+    "ANewMappingModelFollowsRenamingIdentifiers",
+    "AModelIsRecordedByItsPathInTheProject",
+    "TheMappingModelCompiledHereIsTheOneXcodeCompiled",
+    "AMappingModelCompiledHereIsFollowedTheSameWay",
+)])
+
+finish("MappingModelTest.j", [
+    ("@implementation MappingModelTest : OJTestCase", None,
+     """/* Hand-translated: FETCH(FUNCTION($manager,
+   'fetchRequestForSourceEntityNamed:predicateString:', entity, predicate),
+   FUNCTION($manager, 'sourceContext'), NO), built. */
+function CDTestSourceExpression(entityName, predicateString)
+{
+    var manager = [CPExpression expressionForVariable:@"manager"];
+
+    return [CPFetchRequestExpression
+        expressionForFetch:[CPExpression expressionForFunction:manager
+                                                  selectorName:@"fetchRequestForSourceEntityNamed:predicateString:"
+                                                     arguments:[[CPExpression expressionForConstantValue:entityName],
+                                                                [CPExpression expressionForConstantValue:predicateString]]]
+                   context:[CPExpression expressionForFunction:manager selectorName:@"sourceContext" arguments:[]]
+                 countOnly:NO];
+}
+
+@implementation MappingModelTest : OJTestCase"""),
+    ("- fixtureModelNamed:version\n{", "/* And the same mapping model compiled here",
+     """/* Hand-translated: Tests/Fixtures has them, compiled. */
+- fixtureURLNamed:name
+{
+    return [CPURL URLWithString:@"file://" + encodeURI(process.cwd()) + @"/Tests/Fixtures/" + encodeURIComponent(name)];
+}
+
+- fixtureModelNamed:version
+{
+    var model = [[CPManagedObjectModel alloc] initWithContentsOfURL:
+        [CPURL URLWithString:[[self fixtureURLNamed:@"MappingFixture.momd"] absoluteString] + @"/" + encodeURIComponent(version) + @".mom"]];
+
+    [self assertNotNull:model];
+    return model;
+}
+
+"""),
+    ("function storeUUIDOf(xml)\n{", "/* A file written over is the same store",
+     """function storeUUIDOf(xml)
+{
+    var open = xml.indexOf("<UUID>"), close = xml.indexOf("</UUID>");
+    if (open === -1 || close === -1) return nil;
+    return xml.substring(open + 6, close);
+}
+
+"""),
+])

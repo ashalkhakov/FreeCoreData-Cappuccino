@@ -20,5 +20,9 @@ for name in ManagedObjectPredicate IncrementalStore IncrementalStoreNode \
     ManagedObjectContextUndo; do
     translate "NS${name}Tests.m" "CP${name}Test.j"
 done
+# Versioning and migration: the XML store's suite and the SQLite store's
+# both run on the JSON store.
+translate StoreVersioningTests.m StoreVersioningTest.j --xml-store=CDJSONStoreType
+translate MappingModelTests.m MappingModelTest.j --store=CDJSONStoreType
 translate MemoryIncrementalStore.m MemoryIncrementalStore.j
 python3 ../Scripts/finish-tests.py

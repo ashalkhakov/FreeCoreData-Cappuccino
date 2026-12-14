@@ -104,6 +104,20 @@ var CDTestProcessInfo = nil,
     return [self _files].existsSync(path);
 }
 
+- (BOOL)createDirectoryAtPath:(CPString)path withIntermediateDirectories:(BOOL)createIntermediates attributes:(CPDictionary)attributes error:(@ref)error
+{
+    try
+    {
+        [self _files].mkdirSync(path, { recursive: !!createIntermediates });
+    }
+    catch (exception)
+    {
+        return NO;
+    }
+
+    return YES;
+}
+
 @end
 
 @implementation CPURL (CDTestFileURLs)
