@@ -159,17 +159,10 @@ with open("CPBatchRequestTest.j", "w") as file:
     file.write(re.sub(r"(?<=var )delete\b|(?<=\[)delete\b|(?<=executeRequest:)delete\b", "deletion", text))
 
 # Two coordinators on one database do not see each other's saves: an atomic
-# store is read whole when it is added.  And there is no migration yet.
+# store is read whole when it is added.
 finish("CPPersistentHistoryTest.j", [
     ("- (void)testTwoStacksOnOneFileSyncThroughHistory", None,
      "- (void)fileStore_testTwoStacksOnOneFileSyncThroughHistory"),
-] + [
-    ("- (void)test" + name, None, "- (void)later_test" + name) for name in (
-        "MigrationKeepsMetadataAndHistory",
-        "AutomaticMigrationKeepsAHistoryTokenMeaningful",
-        "MergingTwoEntitiesKeepsEachOnesHistory",
-        "MigrationKeepsNumberingAbovePurgedHistory",
-    )
 ])
 
 

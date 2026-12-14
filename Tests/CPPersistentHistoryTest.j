@@ -759,7 +759,7 @@ function CDChangeCount(transactions)
    a token taken before the migration reads nothing new after it - with one
    transaction more, marking the migration. Its changes name the migrated
    objects; a deleted one's names none. */
-- (void)later_testMigrationKeepsMetadataAndHistory
+- (void)testMigrationKeepsMetadataAndHistory
 {
     var err = nil;
     var kept = [self insertNoteWithText:@"kept"];
@@ -862,7 +862,7 @@ function CDChangeCount(transactions)
    it in its Z_MODELCACHE: this model is built in code and is in no
    bundle, so looking only there - which is what this port did - left it
    unmigratable. */
-- (void)later_testAutomaticMigrationKeepsAHistoryTokenMeaningful
+- (void)testAutomaticMigrationKeepsAHistoryTokenMeaningful
 {
     var err = nil;
 
@@ -926,7 +926,7 @@ function CDChangeCount(transactions)
    mean anything together with the entity they came from: carried over by
    the destination entity's name, the two key spaces would be one and each
    entity's history would land on the other's objects. */
-- (void)later_testMergingTwoEntitiesKeepsEachOnesHistory
+- (void)testMergingTwoEntitiesKeepsEachOnesHistory
 {
     var err = nil;
 
@@ -1071,7 +1071,7 @@ function CDChangeCount(transactions)
    over.  (Apple also answers a token from before the purge with
    CPPersistentHistoryTokenExpiredError, 134301, which this port does not
    have; the numbering is what is checked here.) */
-- (void)later_testMigrationKeepsNumberingAbovePurgedHistory
+- (void)testMigrationKeepsNumberingAbovePurgedHistory
 {
     var err = nil;
 

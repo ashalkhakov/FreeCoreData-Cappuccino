@@ -100,8 +100,12 @@
    (`Tests/CPBatchRequestTest.j`, `Tests/CPPersistentHistoryTest.j`),
    added at once by `Tests/CDIndexedDBTestSupport.j`; what is the port's
    own is in `Tests/CDIndexedDBPersistentStoreTest.j` and
-   `Tests/CDStoreRequestsTest.j`. Waiting for migration: the history a
-   migrated store keeps (four tests, `later_test…`).
+   `Tests/CDStoreRequestsTest.j`. A migration carries the history over
+   (`-[CPMigrationManager _carryOverHistoryWithError:]`, the store's
+   `-_adoptHistoryOfStore:entityNames:references:author:error:`): the
+   source's transactions under their own numbers, their changes naming
+   the destination's entities and objects, and a transaction that marks
+   the migration.
 7. **AppKit** (done):
    `CPObjectController` and `CPArrayController` with an entity
    (`CoreData/CPObjectController+CoreData.j`,
@@ -325,6 +329,9 @@ each main object as it is translated.
   database. A batch request it does on its nodes, sweeping what referred
   to a node that is gone, and writes the same way; a save and a batch
   request it records as a transaction, written with what it records.
+  After a migration it adopts the source store's history: the
+  transactions copied with their changes renamed, its own of the
+  migration dropped, and one that marks the migration added.
 - **Collaborates with** the coordinator, IndexedDB, the notification
   centre; the context, which tells it whose save it is about to write
   and hands it the requests that are neither fetches nor saves.
@@ -486,7 +493,9 @@ each main object as it is translated.
   then every mapping's relationships, validation, the source's metadata
   and UUID carried over, one save.
 - **Does** the requests and the look-ups a mapping's expressions ask of
-  `$manager`.
+  `$manager`, and after the save hand the destination store what the
+  source's history needs to follow the objects: which entity became
+  which, and which object which.
 - **Collaborates with** the policies, the two coordinators, the stores'
   classes (which empty the destination).
 
@@ -691,9 +700,15 @@ each main object as it is translated.
   both databases read first (`+_prepareStoreAtURL:...`).
 - A compiled mapping model is its keyed archive as an XML property list
   (`plutil -convert xml1`), as a compiled model is.
-- Persistent history is not yet carried through a migration
-  (`// LATER:` in `CPMigrationManager.j`; four tests of
-  `Tests/CPPersistentHistoryTest.j` wait for it as `later_test…`).
+- Persistent history is carried through a migration between two IndexedDB
+  stores, as FreeCoreData's is between two SQLite stores. The destination
+  adopts it from the source store itself, still open in the manager's
+  source coordinator (`-_adoptHistoryOfStore:...`), where SQLite's
+  attaches the source's file by its URL; and a change's object is told by
+  its reference object, which the manager maps from source to
+  destination, where SQLite's maps primary keys. The history a migration
+  in place wrote into memory goes to the database with the migrated
+  records, in the one transaction.
 
 ## What is owed by Cappuccino
 
@@ -741,7 +756,11 @@ Not in the fork yet, and worked around here until they are:
 which answers nothing for an enumerator that has only `-nextObject`,
 `CPOrderedSet` (`CoreData/CPOrderedSet.j`), `CPProgress`
 (`CoreData/CPProgress.j`, what an asynchronous result has of it), key-value validation
-(`-validateValue:forKey:error:`), and the runtime's
+(`-validateValue:forKey:error:`), the archiving of a built-in function's
+expression (`uppercase:` and the others: its operand is the class
+`CPPredicateUtilities`, which no archiver can encode;
+`CoreData/CPDerivedAttributeDescription.j` has the class archived as an
+empty object that gives way to the class when read), and the runtime's
 `method_setImplementation()`, which changes the method's record but not
 the function a message is sent to. The runtime comes from npm, not from
 the fork, so a fix there needs the fork's Objective-J built too.

@@ -182,6 +182,14 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
             };
         };
 
+    /* A migration's destination, kept in memory: there is nothing to
+       read. */
+    if (connection != nil && connection.database == nil)
+    {
+        handler(nil);
+        return;
+    }
+
     /* Read again through the connection there is: the read waits for
        what is still being written. */
     if (connection != nil)
@@ -280,6 +288,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 
     connection.header = nil;
     connection.objects = [];
+    connection.history = [];
 
     if (connection.database == nil)
         return;
@@ -297,7 +306,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 {
     var migratedURL = [super _migrationDestinationURLForStoreAtURL:url];
 
-    CDIndexedDBConnections.set([self _databaseNameForURL:migratedURL], { database: nil, header: nil, objects: [] });
+    CDIndexedDBConnections.set([self _databaseNameForURL:migratedURL], { database: nil, header: nil, objects: [], history: [] });
 
     return migratedURL;
 }
@@ -331,7 +340,16 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         for (var index = 0; index < records.length; index++)
             objects.put(records[index], CDIndexedDBRecordKey(records[index]));
 
-        transaction.objectStore(CDIndexedDBInfo).put(migrated.header, CDIndexedDBHeaderKey);
+        /* And its history, which is the store's own carried over. */
+        var info = transaction.objectStore(CDIndexedDBInfo),
+            history = migrated.history || [];
+
+        info.clear();
+
+        for (var index = 0; index < history.length; index++)
+            info.put(history[index], CDIndexedDBTransactionKeyPrefix + history[index].number);
+
+        info.put(migrated.header, CDIndexedDBHeaderKey);
     }
     catch (exception)
     {
@@ -343,6 +361,7 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
 
     connection.header = migrated.header;
     connection.objects = migrated.objects || [];
+    connection.history = migrated.history || [];
 
     transaction.oncomplete = function()
     {
@@ -620,8 +639,12 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         for (var each = 0; each < nodes.length; each++)
             connection.objects.push([self _recordOfNode:nodes[each]]);
 
+        connection.history = _history.slice();
+
         _changed.clear();
         _removed.clear();
+        _historyChanged.clear();
+        _historyPurged.clear();
 
         return YES;
     }
@@ -768,6 +791,127 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
         "updated": updatedProperties || null,
         "tombstone": (tombstone != nil) ? [tombstone rawString] : null
     });
+}
+
+/* The source store's history, adopted by this one (just made by
+   CPMigrationManager, which recorded its copying as a transaction of
+   inserts): what this store recorded is dropped, the source's transactions
+   come over under their own numbers - a history token taken from the
+   source reads the same here - with each change's entity and reference
+   made this store's, and a transaction marks the migration, as Apple's
+   does.
+
+   entityNames: source entity name to destination entity name;
+   references: source entity name to {source reference: destination
+   reference}.  A change of an entity the destination has not is left
+   out; one of an object not migrated (deleted since, say) gets a
+   reference no object of the destination has.
+
+   FreeCoreData's store reads the source's database by its URL; here the
+   source is the store the migration has open, which has its history in
+   memory. */
+- (BOOL)_adoptHistoryOfStore:(CDIndexedDBPersistentStore)source entityNames:(CPDictionary)entityNames references:(CPDictionary)references author:(CPString)author error:(@ref)error
+{
+    if (!_historyTracking)
+        return YES;
+
+    var entities = [[[self persistentStoreCoordinator] managedObjectModel] entitiesByName],
+        orphans = {},
+        index;
+
+    for (index = 0; index < _history.length; index++)
+    {
+        var key = [self _keyOfHistoryTransaction:_history[index]];
+
+        _historyChanged.delete(key);
+        _historyPurged.set(key, YES);
+    }
+
+    _history = [];
+    _historyTransactionNumber = 0;
+    _historyChangeID = 0;
+
+    var sourceHistory = source._history || [];
+
+    for (index = 0; index < sourceHistory.length; index++)
+    {
+        var old = sourceHistory[index],
+            transaction = {
+                "history": true,
+                "number": old.number,
+                "timestamp": old.timestamp,
+                "author": old.author,
+                "contextName": old.contextName,
+                "processID": old.processID,
+                "bundleID": old.bundleID,
+                "changes": []
+            },
+            changes = old.changes || [];
+
+        for (var each = 0; each < changes.length; each++)
+        {
+            var sourceName = changes[each].entity || @"",
+                name = [entityNames objectForKey:sourceName],
+                entity = (name != nil) ? [entities objectForKey:name] : nil;
+
+            /* An entity the destination has not: its history goes with it. */
+            if (entity == nil)
+                continue;
+
+            /* Keyed by the source entity, whose references this one is
+               among: two source entities mapped into one destination
+               entity may both have given the same, and keying by the
+               destination would make one's objects the other's. */
+            var sourceReference = changes[each].reference,
+                reference = [[references objectForKey:sourceName] objectForKey:sourceReference];
+
+            /* An object not migrated (deleted before): a reference of its
+               own, never one a migrated object has, the same for each of
+               its changes. */
+            if (reference == nil)
+            {
+                var mine = orphans[sourceName] || (orphans[sourceName] = {});
+
+                reference = mine[sourceReference] || (mine[sourceReference] = [self newReferenceObjectForManagedObject:nil]);
+            }
+
+            transaction.changes.push({
+                "id": changes[each].id,
+                "type": changes[each].type,
+                "entity": name,
+                "reference": reference,
+                "updated": changes[each].updated,
+                "tombstone": changes[each].tombstone
+            });
+
+            _historyChangeID = Math.max(_historyChangeID, changes[each].id || 0);
+        }
+
+        var key = [self _keyOfHistoryTransaction:transaction];
+
+        _history.push(transaction);
+        _historyPurged.delete(key);
+        _historyChanged.set(key, transaction);
+        _historyTransactionNumber = Math.max(_historyTransactionNumber, transaction.number);
+    }
+
+    /* The number the migration's own transaction takes, and with it every
+       number this store hands out afterwards: above every number the
+       source ever gave out, not merely above the transactions it still
+       has.  A purge leaves the numbers it took spent, and a token taken
+       before the purge still names one of them - numbering from 1 again
+       would put new transactions behind such a token, where nothing would
+       ever read them.  (Arbitrated on macOS: a store purged of
+       transactions 1 to 3 and then migrated goes on at 4.) */
+    _historyTransactionNumber = Math.max(_historyTransactionNumber, source._historyTransactionNumber || 0);
+    _historyChangeID = Math.max(_historyChangeID, source._historyChangeID || 0);
+
+    /* The migration itself: a transaction of its own, with no changes. */
+    var marker = [self _recordHistoryTransactionWithContext:nil];
+
+    marker.author = author;
+
+    return [self _writeChanges:error];
 }
 
 /* The tombstone for a deletion: the last values of the entity's

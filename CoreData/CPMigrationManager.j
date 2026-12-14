@@ -406,12 +406,83 @@ var cancelledError = function(/* CPMigrationManager */ self, /* CPError */ migra
     return YES;
 }
 
-/* And, between two SQLite stores tracking history, the source's history.
-   There is neither here. */
-// LATER: persistent history carried through a migration, when there is persistent history.
+/* And, between two stores tracking history, the source's history: its
+   objects' references made the destination's, and a transaction marking
+   the migration (under the author Apple's migrations write as).  This half
+   runs after the save, which is where the destination's objects get the
+   permanent IDs the history has to name.  The stores that track history
+   are FreeCoreData's SQLite store there and the IndexedDB store here. */
 - (BOOL)_carryOverHistoryWithError:(@ref)error
 {
-    return YES;
+    var source = [[_sourceCoordinator persistentStores] lastObject],
+        destination = [[_destinationCoordinator persistentStores] lastObject],
+        historyClass = CPClassFromString(@"CDIndexedDBPersistentStore");
+
+    if (source == nil || destination == nil)
+        return YES;
+
+    if (historyClass == nil || ![source isKindOfClass:historyClass] || ![destination isKindOfClass:historyClass])
+        return YES;
+
+    /* Both keyed by the SOURCE entity's name: that is what a history
+       change names, and its references are that entity's.  Keying the
+       other way round would merge the references of two source entities
+       mapped into one destination entity, and one's history would land on
+       the other's objects. */
+    var entityNames = [CPMutableDictionary dictionary],
+        references = [CPMutableDictionary dictionary],
+        entityMappings = [_mappingModel entityMappings] || [],
+        each;
+
+    /* Where one source entity is mapped into several destination entities,
+       a history change can name only one of them; the mapping model's
+       order decides, rather than a dictionary's. */
+    for (each = 0; each < entityMappings.length; each++)
+    {
+        var mapping = entityMappings[each];
+
+        if ([mapping sourceEntityName] != nil && [mapping destinationEntityName] != nil &&
+            [mapping mappingType] !== CPRemoveEntityMappingType &&
+            [entityNames objectForKey:[mapping sourceEntityName]] == nil)
+            [entityNames setObject:[mapping destinationEntityName] forKey:[mapping sourceEntityName]];
+    }
+
+    for (each = 0; each < entityMappings.length; each++)
+    {
+        var association = [_associationsByMappingName objectForKey:[entityMappings[each] name]],
+            sources = [association objectForKey:@"sources"] || [],
+            destinations = [association objectForKey:@"destinations"] || [];
+
+        for (var i = 0; i < sources.length && i < destinations.length; i++)
+        {
+            var s = sources[i],
+                d = destinations[i],
+                sourceName = [[s entity] name],
+                keys = [references objectForKey:sourceName],
+                sourceKey = [source referenceObjectForObjectID:[s objectID]];
+
+            if (keys == nil)
+            {
+                keys = [CPMutableDictionary dictionary];
+                [references setObject:keys forKey:sourceName];
+            }
+
+            if ([entityNames objectForKey:sourceName] == nil)
+                [entityNames setObject:[[d entity] name] forKey:sourceName];
+
+            /* The same rule as above, for the same reason: the first
+               destination object a source object was mapped into is the
+               one its history follows. */
+            if ([keys objectForKey:sourceKey] == nil)
+                [keys setObject:[destination referenceObjectForObjectID:[d objectID]] forKey:sourceKey];
+        }
+    }
+
+    return [destination _adoptHistoryOfStore:source
+                                 entityNames:entityNames
+                                  references:references
+                                      author:@"com.apple.coredata.schemamigrator: NSMigrationManager"
+                                       error:error];
 }
 
 /* The migration, its stores closed when it is over, however it ends. */
