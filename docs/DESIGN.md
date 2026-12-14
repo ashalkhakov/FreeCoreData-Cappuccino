@@ -28,7 +28,10 @@
 | XML store | `CDJSONPersistentStore` (`CDJSONStoreType`): an atomic store that keeps one JSON document in localStorage, or in a file under Node |
 | SQLite store | `CDIndexedDBPersistentStore` (`CDIndexedDBStoreType`), the store nobody named a type for: an atomic store read whole from the browser's IndexedDB when it is added, and written, what each save changed, after the save |
 | Persistent container, store description | translated; `-[CPPersistentStoreCoordinator addPersistentStoreWithDescription:completionHandler:]` adds a store as FreeCoreData's does, and a store that takes its time when it has answered |
-| SQL backends, migration, persistent history, batch requests, external data | not yet |
+| Batch requests (insert, update, delete) and their results | translated; the context hands them to an incremental store, as FreeCoreData's does, and to `CDIndexedDBPersistentStore`, which does them on its nodes where the SQLite store does them in SQL. The other stores refuse them, as FreeCoreData's do |
+| Persistent history (token, change, transaction, change request, `NSPersistentHistoryTrackingKey`, the remote change notification) | translated; recorded by `CDIndexedDBPersistentStore` and kept in its database |
+| External data (`allowsExternalBinaryDataStorage`, `CDExternalDataStore`) | the attribute's flag is kept and hashed; its data stays with its object: a browser has no files |
+| SQL backends, migration | not yet |
 
 ## Order of work
 
@@ -60,7 +63,7 @@
    `fetchBatchSize` is read a batch at a time (`CDBatchFaultingArray`)
    from a store that reads many rows in one go, and
    `CPFetchRequestExpression` is the expression that fetches. Not here
-   yet: migration, persistent history, batch requests.
+   yet: migration.
 4. **Incremental store** (done): its interface, tested with the
    translation of `MemoryIncrementalStore`, and the coordinator's row
    cache (`CDRowCache`), which keeps the rows of a store that reads many
@@ -80,7 +83,23 @@
    `Tests/CDDelayedStore.j` is such a store, whose network answers when
    a test says; `Tests/CDAsynchronousStoreTest.j` uses it. The OData
    client is a repository of its own (ODataKit is LGPL), on this one.
-6. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
+6. **Batch requests and persistent history** (done).
+   `CPBatchInsertRequest`, `CPBatchUpdateRequest`, `CPBatchDeleteRequest`
+   and their results; `CPPersistentHistoryToken`, `-Change`,
+   `-Transaction`, `-ChangeRequest` and `CPPersistentHistoryResult`; the
+   coordinator's `-currentPersistentHistoryTokenFromStores:`.
+   FreeCoreData's SQLite store runs them, and here the store that stands
+   for it does: `CDIndexedDBPersistentStore` changes its nodes for a
+   batch request and, added with `CPPersistentHistoryTrackingKey`,
+   records a transaction for every save and batch request, which it
+   keeps in its database, answers history requests from and purges.
+   FreeCoreData's two suites run on it
+   (`Tests/CPBatchRequestTest.j`, `Tests/CPPersistentHistoryTest.j`),
+   added at once by `Tests/CDIndexedDBTestSupport.j`; what is the port's
+   own is in `Tests/CDIndexedDBPersistentStoreTest.j` and
+   `Tests/CDStoreRequestsTest.j`. Waiting for migration: the history a
+   migrated store keeps (four tests, `later_test…`).
+7. **AppKit**: `CPArrayController` and `CPObjectController` with an entity,
    nib2cib's attributes for them, one of FreeCoreData's examples as the
    demonstration. The fetched results controller
    (`CPFetchedResultsController`, with FreeCoreData's tests of it) is
@@ -90,7 +109,7 @@
    model, generated classes, the IndexedDB store through a container,
    undo. It was run in Chromium (store opened, notes added, the page
    loaded again, the notes still there).
-7. **Continuous integration** (`.github/workflows/tests.yml`: Foundation
+8. **Continuous integration** (`.github/workflows/tests.yml`: Foundation
    built from the fork at `Cappuccino.pin`, then every test file under
    Node; its steps were first run in a clean clone), and the differences listed below kept
    complete.
@@ -231,16 +250,62 @@ each main object as it is translated.
 - **Knows** the database its URL names, once the class has opened and
   read it, and which nodes were added, updated or removed since its last
   save.
-- **Decides** nothing of the objects: it is the JSON store with its
-  document kept as records, one an object.
+  When it tracks history, its transactions too: each one's number, time,
+  author and context name, and its changes (the object, the kind of
+  change, the properties updated, a deleted object's tombstone), and how
+  far the numbers have got.
+- **Decides** nothing of the objects a context saves: it is the JSON
+  store with its document kept as records, one an object. It does decide
+  which nodes a batch request is of (its entity, its
+  predicate over the node's attributes), whether a history token has
+  expired (it names a transaction older than the oldest there is), which
+  transactions and changes a history request asks for.
 - **Does** read the database whole before there is a store (the class's
   `+_prepareStoreAtURL:options:completionHandler:`, which the coordinator
   calls for a description), refuse to load without that, and on a save
   write the changed records, delete the removed ones and write the header
   in one transaction, telling by notification whether it reached the
-  database.
+  database. A batch request it does on its nodes, sweeping what referred
+  to a node that is gone, and writes the same way; a save and a batch
+  request it records as a transaction, written with what it records.
 - **Collaborates with** the coordinator, IndexedDB, the notification
-  centre.
+  centre; the context, which tells it whose save it is about to write
+  and hands it the requests that are neither fetches nor saves.
+
+### CPBatchInsertRequest, CPBatchUpdateRequest, CPBatchDeleteRequest — information holders
+
+- **Know** what to change in a store without a context: the entity and
+  the rows (or the function that gives them) to insert; the entity, the
+  predicate and the values to set; the fetch request, or the object IDs,
+  of what to delete; and what the result is to carry.
+- **Collaborate with** `CPBatchInsertResult`, `CPBatchUpdateResult`,
+  `CPBatchDeleteResult`, which hold a status, a count or the object IDs.
+
+### CPPersistentHistoryChangeRequest — information holder
+
+- **Knows** whether history is to be fetched or purged, its anchor (a
+  date, a token or a transaction's number), an optional fetch request
+  over the Transaction or the Change entity, and the result's shape.
+- **Collaborates with** the store that answers it with a
+  `CPPersistentHistoryResult`.
+
+### CPPersistentHistoryTransaction and CPPersistentHistoryChange — information holders
+
+- **Know** one recorded save or batch request (number, time, author,
+  context name, store, changes) and one change of it (the object's ID,
+  insert, update or delete, the updated properties, the tombstone).
+- **Decide** the entity a history fetch request is built on, and how a
+  transaction is told to a context
+  (`-objectIDNotification`, which
+  `-mergeChangesFromContextDidSaveNotification:` takes); a change how a
+  tombstone is kept by a store (a keyed archive).
+- **Do** make themselves for a store outside the framework
+  (`+transactionWithNumber:…`, `+changeWithID:…`).
+
+### CPPersistentHistoryToken — information holder
+
+- **Knows** a transaction number for each store's identifier.
+- **Decides** whether another token is equal; archives itself.
 
 ### CPPersistentContainer — coordinator
 
@@ -350,7 +415,38 @@ each main object as it is translated.
 - Validation calls `validate<Key>:error:` itself: Cappuccino's key-value
   coding has no `-validateValue:forKey:error:`. A managed object answers
   NO to `+accessInstanceVariablesDirectly`.
-- `-executeRequest:error:` takes fetch requests only.
+- `-executeRequest:error:` takes a fetch request too. A batch or history
+  request goes to the first affected store if it is an incremental one,
+  as in FreeCoreData, or any other that implements
+  `-executeRequest:withContext:error:`: the store that stands for SQLite
+  here, `CDIndexedDBPersistentStore`, is an atomic store.
+- That store does a batch request on its nodes. A batch update's or
+  delete's predicate is evaluated against a node's attributes only
+  (FreeCoreData does the same with one it cannot put in SQL; here that is
+  every predicate, so a relationship reads as nil to it). A batch delete takes the deleted
+  nodes out of the relationships that held them, where SQLite's deletes
+  the join rows. A derived attribute of a batch-inserted row is not
+  worked out. The answer comes before the database has the change, as a
+  save's does.
+- History is kept in the IndexedDB database beside the store's header, a
+  record a transaction, read whole with the store and written with the
+  save or batch request it records. A transaction's `processID` is
+  Node's process, or "0" in a page; a tombstone is a Cappuccino keyed
+  archive. An atomic store's `-save:` is not given the context, so the
+  context tells the store first whose save it is
+  (`-_willSaveChangesOfContext:`). Two coordinators on one database do
+  not see each other's transactions (FreeCoreData's test of that is
+  `fileStore_test…`): history tells one page's contexts, and a later
+  session, what happened.
+- External binary data stays with its object: an attribute's
+  `allowsExternalBinaryDataStorage` is kept, archived and part of its
+  version hash, and no store acts on it. `CDExternalDataStore` and
+  `CDExternalDataStoreOption` are not translated.
+- `-refreshAllObjects` is Apple's and FreeCoreData has none: every
+  registered object is refreshed, its changes kept.
+- `-[CPManagedObject _awaitsRow]` and `-_awaitsRelationshipForKey:` say
+  whether what reads as empty is still on its way from a store that
+  takes its time.
 - A context's save is in two halves (`-_coordinatorLocked_prepareSave:`,
   what is decided before anything is written, and
   `-_coordinatorLocked_writeSave:`), one method in FreeCoreData.

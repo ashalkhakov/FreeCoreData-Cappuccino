@@ -20,5 +20,10 @@ for name in ManagedObjectPredicate IncrementalStore IncrementalStoreNode \
     ManagedObjectContextUndo FetchedResultsController; do
     translate "NS${name}Tests.m" "CP${name}Test.j"
 done
+# Batch requests and history are the IndexedDB store's, which stands for
+# SQLite there: added at once by Tests/CDIndexedDBTestSupport.j.
+for name in BatchRequest PersistentHistory; do
+    translate "NS${name}Tests.m" "CP${name}Test.j" --store=CDIDBTestStoreType
+done
 translate MemoryIncrementalStore.m MemoryIncrementalStore.j
 python3 ../Scripts/finish-tests.py

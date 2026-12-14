@@ -128,6 +128,11 @@ var CDTestProcessInfo = nil,
     return aNumber;
 }
 
++ (CPNumber)numberWithInteger:(int)aNumber
+{
+    return aNumber;
+}
+
 @end
 
 @implementation CPData (CDTestBytes)
@@ -135,6 +140,28 @@ var CDTestProcessInfo = nil,
 + (CPData)dataWithBytes:(CPArray)bytes length:(unsigned)length
 {
     return [self dataWithBytes:bytes.slice(0, length)];
+}
+
+@end
+
+/* Archiving as Foundation has it since secure coding: Cappuccino's
+   archivers have the older messages. */
+@implementation CPKeyedArchiver (CDTestSecureCoding)
+
++ (CPData)archivedDataWithRootObject:(id)object requiringSecureCoding:(BOOL)secure error:(@ref)error
+{
+    return [self archivedDataWithRootObject:object];
+}
+
+@end
+
+@implementation CPKeyedUnarchiver (CDTestSecureCoding)
+
++ (id)unarchivedObjectOfClass:(Class)aClass fromData:(CPData)data error:(@ref)error
+{
+    var object = [self unarchiveObjectWithData:data];
+
+    return [object isKindOfClass:aClass] ? object : nil;
 }
 
 @end

@@ -10,9 +10,7 @@
 
 @import "CPProgress.j"
 
-/* The translation of FreeCoreData's NSPersistentStoreResult.m, as far as
-   there are requests for its results here: the results of batch and
-   history requests come with those requests. */
+/* The translation of FreeCoreData's NSPersistentStoreResult.m. */
 @implementation CPPersistentStoreResult : CPObject
 @end
 
@@ -87,6 +85,164 @@
 - (void)_setOperationError:(CPError)error
 {
     _operationError = error;
+}
+
+@end
+
+/* What a batch request's result carries: a bare success flag, the
+   object IDs of the affected rows, or their count. */
+CPBatchInsertRequestResultTypeStatusOnly = 0x0;
+CPBatchInsertRequestResultTypeObjectIDs = 0x1;
+CPBatchInsertRequestResultTypeCount = 0x2;
+
+CPStatusOnlyResultType = 0x0;
+CPUpdatedObjectIDsResultType = 0x1;
+CPUpdatedObjectsCountResultType = 0x2;
+
+CPBatchDeleteResultTypeStatusOnly = 0x0;
+CPBatchDeleteResultTypeObjectIDs = 0x1;
+CPBatchDeleteResultTypeCount = 0x2;
+
+/* result is a number (status or count) or an array of
+   CPManagedObjectIDs, per the request's resultType. */
+@implementation CPBatchInsertResult : CPPersistentStoreResult
+{
+    id  _result;
+    int _resultType;
+}
+
+- (id)result
+{
+    return _result;
+}
+
+- (int)resultType
+{
+    return _resultType;
+}
+
+@end
+
+@implementation CPBatchInsertResult (CDPrivate)
+
+- (id)_initWithResult:(id)result resultType:(int)resultType
+{
+    if (self = [super init])
+    {
+        _result = result;
+        _resultType = resultType;
+    }
+
+    return self;
+}
+
+@end
+
+@implementation CPBatchUpdateResult : CPPersistentStoreResult
+{
+    id  _result;
+    int _resultType;
+}
+
+- (id)result
+{
+    return _result;
+}
+
+- (int)resultType
+{
+    return _resultType;
+}
+
+@end
+
+@implementation CPBatchUpdateResult (CDPrivate)
+
+- (id)_initWithResult:(id)result resultType:(int)resultType
+{
+    if (self = [super init])
+    {
+        _result = result;
+        _resultType = resultType;
+    }
+
+    return self;
+}
+
+@end
+
+@implementation CPBatchDeleteResult : CPPersistentStoreResult
+{
+    id  _result;
+    int _resultType;
+}
+
+- (id)result
+{
+    return _result;
+}
+
+- (int)resultType
+{
+    return _resultType;
+}
+
+@end
+
+@implementation CPBatchDeleteResult (CDPrivate)
+
+- (id)_initWithResult:(id)result resultType:(int)resultType
+{
+    if (self = [super init])
+    {
+        _result = result;
+        _resultType = resultType;
+    }
+
+    return self;
+}
+
+@end
+
+CPPersistentHistoryResultTypeStatusOnly = 0x0;
+CPPersistentHistoryResultTypeObjectIDs = 0x1;
+CPPersistentHistoryResultTypeCount = 0x2;
+CPPersistentHistoryResultTypeTransactionsOnly = 0x3;
+CPPersistentHistoryResultTypeChangesOnly = 0x4;
+CPPersistentHistoryResultTypeTransactionsAndChanges = 0x5;
+
+/* result is, per the request's resultType: a number (status or count),
+   an array of CPManagedObjectIDs, of CPPersistentHistoryTransactions
+   (with or without their changes) or of CPPersistentHistoryChanges. */
+@implementation CPPersistentHistoryResult : CPPersistentStoreResult
+{
+    id  _result;
+    int _resultType;
+}
+
+- (id)result
+{
+    return _result;
+}
+
+- (int)resultType
+{
+    return _resultType;
+}
+
+@end
+
+@implementation CPPersistentHistoryResult (CDPrivate)
+
+- (id)_initWithResult:(id)result resultType:(int)resultType
+{
+    if (self = [super init])
+    {
+        _result = result;
+        _resultType = resultType;
+    }
+
+    return self;
 }
 
 @end

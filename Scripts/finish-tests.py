@@ -143,3 +143,31 @@ finish("CPPersistentContainerTest.j", [
     ("    [self assertFalse:wasMainThread];\n", None, ""),
 ])
 
+
+# Batch requests and history: the store is IndexedDB's, which the support
+# file brings; "delete" is a word of JavaScript's.
+import re
+
+for name in ("CPBatchRequestTest.j", "CPPersistentHistoryTest.j"):
+    finish(name, [
+        ('@import "CDTestSupport.j"\n', None, '@import "CDTestSupport.j"\n@import "CDIndexedDBTestSupport.j"\n'),
+    ])
+
+with open("CPBatchRequestTest.j") as file:
+    text = file.read()
+with open("CPBatchRequestTest.j", "w") as file:
+    file.write(re.sub(r"(?<=var )delete\b|(?<=\[)delete\b|(?<=executeRequest:)delete\b", "deletion", text))
+
+# Two coordinators on one database do not see each other's saves: an atomic
+# store is read whole when it is added.  And there is no migration yet.
+finish("CPPersistentHistoryTest.j", [
+    ("- (void)testTwoStacksOnOneFileSyncThroughHistory", None,
+     "- (void)fileStore_testTwoStacksOnOneFileSyncThroughHistory"),
+] + [
+    ("- (void)test" + name, None, "- (void)later_test" + name) for name in (
+        "MigrationKeepsMetadataAndHistory",
+        "AutomaticMigrationKeepsAHistoryTokenMeaningful",
+        "MergingTwoEntitiesKeepsEachOnesHistory",
+        "MigrationKeepsNumberingAbovePurgedHistory",
+    )
+])

@@ -1,50 +1,9 @@
 @import <Foundation/Foundation.j>
 @import <OJUnit/OJTestCase.j>
 
-/* IndexedDB under Node is the fake-indexeddb package's, which answers in
-   setImmediate's turns.  A test cannot give its turn up and come back, so
-   those turns are kept here and taken when the test waits
-   (CDIDBWaitFor): what a browser does between events. */
-var CDIDBPendingTurns = [];
-
-/* Objective-J's code runs with a global object of its own under Node:
-   the package is loaded with Node's, where it looks for setImmediate, and
-   what it defines is brought over. */
-var CDIDBNodeGlobal = process.mainModule.require("vm").runInThisContext("globalThis");
-
-CDIDBNodeGlobal.setImmediate = function(turn)
-{
-    CDIDBPendingTurns.push(turn);
-};
-
-var CDIDBPackage = process.mainModule.require(process.cwd() + "/node_modules/fake-indexeddb");
-
-indexedDB = CDIDBPackage.indexedDB;
-IDBObjectStore = CDIDBPackage.IDBObjectStore;
-IDBDatabase = CDIDBPackage.IDBDatabase;
-
 @import "../CoreData/CoreData.j"
 @import "CDTestSupport.j"
-
-function CDIDBWaitFor(condition)
-{
-    for (var turns = 0; turns < 100000 && !condition(); turns++)
-    {
-        if (CDIDBPendingTurns.length)
-            CDIDBPendingTurns.shift()();
-        else
-            [[CPRunLoop mainRunLoop] limitDateForMode:CPDefaultRunLoopMode];
-    }
-
-    return !!condition();
-}
-
-/* Every turn there is: what was asked of the database is done. */
-function CDIDBSettle()
-{
-    while (CDIDBPendingTurns.length)
-        CDIDBPendingTurns.shift()();
-}
+@import "CDIndexedDBTestSupport.j"
 
 var CDIDBStoreNumber = 0;
 
@@ -131,10 +90,19 @@ var CDIDBStoreNumber = 0;
    application opens its store. */
 - (CPManagedObjectContext)openedContext
 {
+    return [self openedContextWithOptions:nil];
+}
+
+- (CPManagedObjectContext)openedContextWithOptions:(CPDictionary)options
+{
     var coordinator = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:model],
         description = [CPPersistentStoreDescription persistentStoreDescriptionWithURL:url],
         answered = NO,
-        addError = nil;
+        addError = nil,
+        keys = [options allKeys];
+
+    for (var index = 0; index < [keys count]; index++)
+        [description setOption:[options objectForKey:keys[index]] forKey:keys[index]];
 
     [description setType:CDIndexedDBStoreType];
     [coordinator addPersistentStoreWithDescription:description completionHandler:function(aDescription, error)
@@ -449,6 +417,211 @@ var CDIDBStoreNumber = 0;
 
     url = [store URL];
     [self assert:[@"inbox"] equals:[[self fetch:@"Folder" in:[self openedContext]] valueForKey:@"title"]];
+}
+
+/* --- batch requests: done on the nodes, and written ------------------ */
+
+/* What the database is asked to write, awaited. */
+- (void)waitForWrite:(int)before
+{
+    [self assertTrue:CDIDBWaitFor(function() { return written > before || failures.length > 0; })];
+    [self assert:[] equals:failures];
+}
+
+- (void)testBatchRequestsAreInTheDatabaseToo
+{
+    var context = [self openedContext],
+        error = nil,
+        before = written;
+
+    var insert = [[CPBatchInsertRequest alloc] initWithEntityName:@"Folder" objects:[@{ @"title": @"a" }, @{ @"title": @"b" }, @{ @"title": @"c" }]];
+
+    [insert setResultType:CPBatchInsertRequestResultTypeCount];
+    [self assert:3 equals:[[context executeRequest:insert error:@ref(error)] result] message:[error description]];
+    [self waitForWrite:before];
+    [self assert:[@"a", @"b", @"c"] equals:[[self fetch:@"Folder" in:[self openedContext]] valueForKey:@"title"]];
+
+    var update = [[CPBatchUpdateRequest alloc] initWithEntityName:@"Folder"];
+
+    [update setPredicate:[CPPredicate predicateWithFormat:@"title == %@", @"b"]];
+    [update setPropertiesToUpdate:@{ @"title": @"B" }];
+    [update setResultType:CPUpdatedObjectsCountResultType];
+    before = written;
+    [self assert:1 equals:[[context executeRequest:update error:@ref(error)] result] message:[error description]];
+    [self waitForWrite:before];
+    [self assert:[@"B", @"a", @"c"] equals:[[self fetch:@"Folder" in:[self openedContext]] valueForKey:@"title"]];
+
+    var fetch = [CPFetchRequest fetchRequestWithEntityName:@"Folder"];
+
+    [fetch setPredicate:[CPPredicate predicateWithFormat:@"title != %@", @"B"]];
+
+    var deletion = [[CPBatchDeleteRequest alloc] initWithFetchRequest:fetch];
+
+    [deletion setResultType:CPBatchDeleteResultTypeCount];
+    before = written;
+    [self assert:2 equals:[[context executeRequest:deletion error:@ref(error)] result] message:[error description]];
+    [self waitForWrite:before];
+    [self assert:[@"B"] equals:[[self fetch:@"Folder" in:[self openedContext]] valueForKey:@"title"]];
+}
+
+/* No delete rule runs, but nothing is left referring to what is gone. */
+- (void)testABatchDeleteLeavesNothingReferringToWhatItDeleted
+{
+    var context = [self openedContext],
+        folder = [self insertFolder:@"inbox" withItems:[@"one", @"two"] in:context],
+        error = nil;
+
+    [self save:context];
+
+    var fetch = [CPFetchRequest fetchRequestWithEntityName:@"Item"];
+
+    [fetch setPredicate:[CPPredicate predicateWithFormat:@"text == %@", @"one"]];
+
+    var before = written;
+
+    [self assertNotNull:[context executeRequest:[[CPBatchDeleteRequest alloc] initWithFetchRequest:fetch] error:@ref(error)] message:[error description]];
+    [self waitForWrite:before];
+
+    var fresh = [[CPManagedObjectContext alloc] init];
+
+    [fresh setPersistentStoreCoordinator:[context persistentStoreCoordinator]];
+    [self assert:[@"two"] equals:[[[[self fetch:@"Folder" in:fresh][0] valueForKey:@"items"] allObjects] valueForKey:@"text"]];
+
+    var again = [self openedContext];
+
+    [self assert:[@"two"] equals:[[[[self fetch:@"Folder" in:again][0] valueForKey:@"items"] allObjects] valueForKey:@"text"]];
+
+    /* and a folder batch-deleted leaves its item without one */
+    before = written;
+    [self assertNotNull:[again executeRequest:[[CPBatchDeleteRequest alloc] initWithObjectIDs:[[[self fetch:@"Folder" in:again][0] objectID]]] error:@ref(error)] message:[error description]];
+    [self waitForWrite:before];
+
+    var items = [self fetch:@"Item" in:[self openedContext]];
+
+    [self assert:1 equals:[items count] message:@"no cascade"];
+    [self assertNull:[items[0] valueForKey:@"folder"]];
+}
+
+/* --- persistent history ------------------------------------------------ */
+
+- (CPArray)historyOf:(CPManagedObjectContext)context
+{
+    var error = nil,
+        result = [context executeRequest:[CPPersistentHistoryChangeRequest fetchHistoryAfterDate:[CPDate distantPast]] error:@ref(error)];
+
+    [self assertNotNull:result message:[error description]];
+
+    return [result result];
+}
+
+- (void)testAStoreNotAskedToHasNoHistory
+{
+    var context = [self openedContext],
+        error = nil;
+
+    [self insertFolder:@"inbox" withItems:[] in:context];
+    [self save:context];
+
+    [self assertNull:[[context persistentStoreCoordinator] currentPersistentHistoryTokenFromStores:nil]];
+    [self assertNull:[context executeRequest:[CPPersistentHistoryChangeRequest fetchHistoryAfterDate:[CPDate distantPast]] error:@ref(error)]];
+    [self assert:CPPersistentStoreOperationError equals:[error code]];
+}
+
+- (void)testHistoryIsThereWhenTheStoreIsOpenedAgain
+{
+    var tracking = @{ CPPersistentHistoryTrackingKey: YES },
+        context = [self openedContextWithOptions:tracking];
+
+    [context setTransactionAuthor:@"first"];
+    [context setName:@"main"];
+
+    var folder = [self insertFolder:@"inbox" withItems:[@"one"] in:context];
+
+    [self save:context];
+    [folder setValue:@"Inbox" forKey:@"title"];
+    [self save:context];
+
+    var token = [[context persistentStoreCoordinator] currentPersistentHistoryTokenFromStores:nil],
+        again = [self openedContextWithOptions:tracking],
+        transactions = [self historyOf:again];
+
+    [self assert:2 equals:[transactions count]];
+    [self assert:[1, 2] equals:[transactions valueForKey:@"transactionNumber"]];
+    [self assert:@"first" equals:[transactions[0] author]];
+    [self assert:@"main" equals:[transactions[0] contextName]];
+    [self assert:2 equals:[[transactions[0] changes] count]];
+    [self assert:CPPersistentHistoryChangeTypeUpdate equals:[[transactions[1] changes][0] changeType]];
+    [self assert:[folder objectID] equals:[[transactions[1] changes][0] changedObjectID]];
+    [self assert:[@"title"] equals:[[[[transactions[1] changes][0] updatedProperties] allObjects] valueForKey:@"name"]];
+    [self assert:token equals:[[again persistentStoreCoordinator] currentPersistentHistoryTokenFromStores:nil] message:@"the token still names where the store is"];
+
+    /* and it goes on from there */
+    [again deleteObject:[self fetch:@"Folder" in:again][0]];
+    [self save:again];
+
+    var error = nil,
+        newer = [[again executeRequest:[CPPersistentHistoryChangeRequest fetchHistoryAfterToken:token] error:@ref(error)] result];
+
+    [self assert:1 equals:[newer count] message:[error description]];
+    [self assert:3 equals:[newer[0] transactionNumber]];
+    [self assert:2 equals:[[newer[0] changes] count] message:@"the folder and, by its delete rule, the item"];
+}
+
+/* A purge is written, and the numbers it took are not given again. */
+- (void)testPurgedHistoryStaysPurgedAndItsNumbersSpent
+{
+    var tracking = @{ CPPersistentHistoryTrackingKey: YES },
+        context = [self openedContextWithOptions:tracking],
+        error = nil;
+
+    [self insertFolder:@"one" withItems:[] in:context];
+    [self save:context];
+    [self insertFolder:@"two" withItems:[] in:context];
+    [self save:context];
+
+    var before = written;
+
+    [self assertNotNull:[context executeRequest:[CPPersistentHistoryChangeRequest deleteHistoryBeforeDate:[CPDate dateWithTimeIntervalSinceNow:60]] error:@ref(error)] message:[error description]];
+    [self waitForWrite:before];
+    [self assert:0 equals:[[self historyOf:context] count]];
+
+    var again = [self openedContextWithOptions:tracking];
+
+    [self assert:0 equals:[[self historyOf:again] count]];
+    [self insertFolder:@"three" withItems:[] in:again];
+    [self save:again];
+    [self assert:[3] equals:[[self historyOf:again] valueForKey:@"transactionNumber"]];
+    [self assert:[3] equals:[[self historyOf:[self openedContextWithOptions:tracking]] valueForKey:@"transactionNumber"]];
+}
+
+/* --- external data ------------------------------------------------------ */
+
+/* There are no files beside a database: an attribute that allows external
+   storage is kept with its object. */
+- (void)testDataThatMayBeKeptOutsideIsKeptInline
+{
+    var picture = [[CPAttributeDescription alloc] init];
+
+    [picture setName:@"picture"];
+    [picture setAttributeType:CPBinaryDataAttributeType];
+    [picture setOptional:YES];
+    [picture setAllowsExternalBinaryDataStorage:YES];
+
+    var folder = [[model entitiesByName] objectForKey:@"Folder"];
+
+    [folder setProperties:[[folder properties] arrayByAddingObject:picture]];
+
+    var context = [self openedContext],
+        data = [CPData dataWithRawString:@"not so large a picture"],
+        inbox = [self insertFolder:@"inbox" withItems:[] in:context];
+
+    [inbox setValue:data forKey:@"picture"];
+    [self save:context];
+
+    var read = [[self fetch:@"Folder" in:[self openedContext]][0] valueForKey:@"picture"];
+
+    [self assertTrue:[read isKindOfClass:[CPData class]]];
+    [self assert:[data rawString] equals:[read rawString]];
 }
 
 @end

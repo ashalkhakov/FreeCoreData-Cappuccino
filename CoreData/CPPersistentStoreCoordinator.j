@@ -26,6 +26,7 @@
 @import "CPInMemoryPersistentStore.j"
 @import "CDJSONPersistentStore.j"
 @import "CDIndexedDBPersistentStore.j"
+@import "CPPersistentHistoryToken.j"
 
 @class CPManagedObjectContext
 @class CPManagedObject
@@ -50,6 +51,19 @@ CPPersistentStoreCoordinatorStoresDidChangeNotification = @"NSPersistentStoreCoo
 CPAddedPersistentStoresKey = @"added";
 CPRemovedPersistentStoresKey = @"removed";
 CPUUIDChangedPersistentStoresKey = @"changedUUID";
+
+/* Persistent history tracking.  Adding a store with
+   CPPersistentHistoryTrackingKey set to a truthy number makes the store
+   that stands for SQLite (CDIndexedDBPersistentStore) record every save
+   and batch operation; with
+   CPPersistentStoreRemoteChangeNotificationPostOptionKey it posts
+   CPPersistentStoreRemoteChangeNotification (object: the coordinator)
+   after each of them, whose userInfo carries the store's new history
+   token under CPPersistentHistoryTokenKey. */
+CPPersistentHistoryTrackingKey = @"NSPersistentHistoryTrackingKey";
+CPPersistentStoreRemoteChangeNotificationPostOptionKey = @"NSPersistentStoreRemoteChangeNotificationOptionKey";
+CPPersistentStoreRemoteChangeNotification = @"NSPersistentStoreRemoteChangeNotification";
+CPPersistentHistoryTokenKey = @"historyToken";
 
 /* How many objects a migration holds at once: it works through a store a
    batch at a time, saving and letting go of each, so that what it keeps
@@ -728,6 +742,32 @@ function CDCoordinatorError(code, description)
 
 - (void)unlock
 {
+}
+
+/* The combined position of the given history-tracking stores (all of
+   the coordinator's for nil); nil when none of them track history.
+   Stores that do not track history are simply skipped. */
+- (CPPersistentHistoryToken)currentPersistentHistoryTokenFromStores:(CPArray)stores
+{
+    var positions = [CPMutableDictionary dictionary];
+
+    if (stores == nil)
+        stores = [_stores copy];
+
+    for (var index = 0; index < [stores count]; index++)
+    {
+        var store = stores[index];
+
+        if (![store respondsToSelector:@selector(_historyTrackingEnabled)] || ![store _historyTrackingEnabled])
+            continue;
+
+        [positions setObject:[store _lastHistoryTransactionNumber] forKey:[store identifier]];
+    }
+
+    if (![positions count])
+        return nil;
+
+    return [[CPPersistentHistoryToken alloc] _initWithPositions:positions];
 }
 
 - (CPDictionary)metadataForPersistentStore:(CPPersistentStore)store
