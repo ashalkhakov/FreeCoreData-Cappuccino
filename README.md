@@ -18,6 +18,12 @@ XIB's window and array controllers, each with its entity, the tables and
 fields bound to them, a compiled model, generated classes, and the notes
 kept in the browser's IndexedDB.
 
+[Examples/EmployeeDirectory](Examples/EmployeeDirectory) is FreeCoreData's
+example of that name, translated: entity inheritance, a transient
+property, validation, relationships of every kind, and a fetched results
+controller whose sections fill a table and whose delegate's callbacks are
+logged, with a button a scenario.
+
 ## How it relates to FreeCoreData
 
 Each file in `CoreData/` is the translation of the file of the same name in

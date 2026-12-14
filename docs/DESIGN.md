@@ -130,6 +130,13 @@
    controller (`CPFetchedResultsController`, with FreeCoreData's tests of
    it) needs no AppKit: a table's or a collection view's data source is
    its delegate. Not here: one of FreeCoreData's own examples translated.
+   `Examples/EmployeeDirectory` is FreeCoreData's example of that name,
+   translated (inheritance, a transient property, validation, every kind
+   of relationship, a fetched results controller's sections as a table's
+   group rows and its delegate's callbacks logged); its `check.js`
+   presses every scenario's button. It showed that what the IndexedDB
+   store's database calls must turn the run loop, or a table reloaded in
+   a store's completion handler waits for the next event.
 8. **Continuous integration** (`.github/workflows/tests.yml`: Foundation
    built from the fork at `Cappuccino.pin`, then every test file under
    Node; its steps were first run in a clean clone), and the differences listed below kept
