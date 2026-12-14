@@ -53,6 +53,34 @@ CDRequestKeepingStoreType = @"CDRequestKeepingStore";
 
 @end
 
+/* The same store, taking its time: it is asked to prepare a request and
+   answers when the test says. */
+@implementation CDRequestPreparingStore : CDRequestKeepingStore
+{
+    CPArray  prepared @accessors;
+    Function answer @accessors;
+    CPError  refusal @accessors;
+}
+
+- (CPString)type
+{
+    return @"CDRequestPreparingStore";
+}
+
+- (void)prepareRequest:(CPPersistentStoreRequest)request withContext:(CPManagedObjectContext)context completionHandler:(Function)handler
+{
+    if (prepared == nil)
+        prepared = [];
+
+    prepared.push(request);
+    answer = function()
+    {
+        handler(refusal);
+    };
+}
+
+@end
+
 /* Who is given a request that is neither a fetch nor a save (port only:
    FreeCoreData's suites for batch requests and history are
    Tests/CPBatchRequestTest.j and Tests/CPPersistentHistoryTest.j), and
@@ -258,6 +286,97 @@ CDRequestKeepingStoreType = @"CDRequestKeepingStore";
     [self assertFalse:[first isUpdated]];
 
     CDIDBSettle();
+}
+
+/* -executeRequest:completionHandler: (port only). */
+- (void)testAStoreThatTakesItsTimePreparesABatchRequestFirst
+{
+    [CPPersistentStoreCoordinator registerStoreClass:[CDRequestPreparingStore class] forStoreType:@"CDRequestPreparingStore"];
+
+    var context = [self contextOnStoreOfType:@"CDRequestPreparingStore"],
+        store = [[[context persistentStoreCoordinator] persistentStores] firstObject],
+        request = [CPBatchUpdateRequest batchUpdateRequestWithEntityName:@"Note"],
+        answers = [];
+
+    [request setPropertiesToUpdate:@{ @"rank": 1 }];
+    [request setResultType:CPUpdatedObjectsCountResultType];
+
+    [context executeRequest:request completionHandler:function(result, error)
+    {
+        answers.push([result, error]);
+    }];
+
+    [self assert:1 equals:[store prepared].length];
+    [self assertTrue:[store prepared][0] === request];
+    [self assert:0 equals:[store requests].length message:@"not executed before it is prepared"];
+    [self assert:0 equals:answers.length];
+
+    [store answer]();
+
+    [self assert:1 equals:[store requests].length];
+    [self assertTrue:[store requests][0] === request];
+    [self assert:1 equals:answers.length];
+    [self assert:4 equals:[answers[0][0] result]];
+    [self assertNull:answers[0][1]];
+}
+
+- (void)testARequestTheStoreCouldNotPrepareIsNotExecuted
+{
+    [CPPersistentStoreCoordinator registerStoreClass:[CDRequestPreparingStore class] forStoreType:@"CDRequestPreparingStore"];
+
+    var context = [self contextOnStoreOfType:@"CDRequestPreparingStore"],
+        store = [[[context persistentStoreCoordinator] persistentStores] firstObject],
+        request = [CPBatchUpdateRequest batchUpdateRequestWithEntityName:@"Note"],
+        refusal = [CPError errorWithDomain:@"Test" code:7 userInfo:nil],
+        answers = [];
+
+    [request setPropertiesToUpdate:@{ @"rank": 1 }];
+    [store setRefusal:refusal];
+
+    [context executeRequest:request completionHandler:function(result, error)
+    {
+        answers.push([result, error]);
+    }];
+    [store answer]();
+
+    [self assert:0 equals:[store requests].length];
+    [self assert:1 equals:answers.length];
+    [self assertNull:answers[0][0]];
+    [self assertTrue:answers[0][1] === refusal];
+}
+
+- (void)testAStoreThatAnswersAtOnceIsAskedAtOnce
+{
+    var context = [self contextOnStoreOfType:CDRequestKeepingStoreType],
+        request = [CPBatchUpdateRequest batchUpdateRequestWithEntityName:@"Note"],
+        answers = [];
+
+    [request setPropertiesToUpdate:@{ @"rank": 1 }];
+
+    [context executeRequest:request completionHandler:function(result, error)
+    {
+        answers.push([result, error]);
+    }];
+
+    [self assert:1 equals:answers.length message:@"before it returns"];
+    [self assert:4 equals:[answers[0][0] result]];
+}
+
+- (void)testAFetchOrASaveIsNotItsBusiness
+{
+    var context = [self contextOnStoreOfType:CDRequestKeepingStoreType],
+        raised = NO;
+
+    try
+    {
+        [context executeRequest:[CPFetchRequest fetchRequestWithEntityName:@"Note"] completionHandler:function() { }];
+    }
+    catch (exception)
+    {
+        raised = YES;
+    }
+
+    [self assertTrue:raised];
 }
 
 @end

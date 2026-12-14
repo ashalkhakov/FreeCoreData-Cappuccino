@@ -145,6 +145,54 @@
     [self _saveWithCompletionHandler:handler attempt:0];
 }
 
+/* Executes a request that is neither a fetch nor a save - a batch
+   request, a history request - and calls handler with its result, or
+   with nil and the error.  Port only: Core Data has -executeRequest:error:
+   for them, which answers at once, and a store that takes its time
+   cannot.  Such a store (of the request's affected stores, or the
+   coordinator's) is asked to prepare the request first, as it is for a
+   fetch; with stores that answer at once the handler is called before
+   this returns.  A fetch is asked for with a CPAsynchronousFetchRequest
+   and a save with -saveWithCompletionHandler:. */
+- (void)executeRequest:(CPPersistentStoreRequest)request completionHandler:(Function)handler
+{
+    var type = [request requestType];
+
+    if (type === CPFetchRequestType || type === CPSaveRequestType)
+        [CPException raise:CPInvalidArgumentException
+                    format:@"executeRequest:completionHandler: is for batch and history requests; a fetch is a CPAsynchronousFetchRequest's and a save -saveWithCompletionHandler:'s."];
+
+    var affected = [request respondsToSelector:@selector(affectedStores)] ? [request affectedStores] : nil,
+        candidates = [affected count] ? affected : [[self persistentStoreCoordinator] persistentStores],
+        stores = [];
+
+    /* As -executeRequest:error: does, the first store is the one asked. */
+    if ([candidates count] > 0 && [candidates[0] respondsToSelector:@selector(prepareRequest:withContext:completionHandler:)])
+        stores.push(candidates[0]);
+
+    var run = function(failure)
+    {
+        if (failure != nil)
+            return handler(nil, failure);
+
+        var error = nil,
+            result = [self executeRequest:request error:@ref(error)];
+
+        handler(result, (result == nil) ? error : nil);
+    };
+
+    if (!stores.length)
+        return run(nil);
+
+    [stores[0] prepareRequest:request withContext:self completionHandler:function(prepareError)
+    {
+        [self performBlockAndWait:function()
+        {
+            run(prepareError);
+        }];
+    }];
+}
+
 - (BOOL)isSaving
 {
     return _saveInFlight != nil;

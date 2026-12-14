@@ -581,6 +581,11 @@ each main object as it is translated.
   after. Not kept across such a save: a deletion undone while its save
   was waiting (the object is deleted), and the undo of what was saved
   meanwhile is as after any save.
+- `-[CPManagedObjectContext executeRequest:completionHandler:]` is the
+  port's: a batch or a history request of a store that takes its time is
+  prepared by the store, then executed as ever, and the handler has the
+  result or the error. Core Data has only `-executeRequest:error:` for
+  them, which is to answer at once.
 - A store that takes its time answers nil for a row or a relationship it
   has not read. The object is then a fault that reads as empty, and
   wakes (`-awakeFromFetch`) when the row arrives; its observers are told
