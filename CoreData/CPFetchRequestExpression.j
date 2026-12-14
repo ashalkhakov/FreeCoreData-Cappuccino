@@ -24,7 +24,8 @@ CPFetchRequestExpressionType = 50;
    Cappuccino's Foundation has no such expression, so here the class is
    the expression: what it holds, how it is evaluated, written and
    archived. */
-// LATER: FETCH(...) in a predicate's format (CPPredicate's parser is Foundation's), and reading one from a compiled mapping model (there is no migration yet).
+// CAPPUCCINO: CPExpression has no fetch expression and its format reads no FETCH(...): one is made with +expressionForFetch:context:countOnly:.
+// It is archived with Core Data's keys, so a compiled mapping model's is read (CDModelUnarchiver).
 @implementation CPFetchRequestExpression : CPExpression
 {
     CPExpression _requestExpression;
@@ -117,9 +118,9 @@ CPFetchRequestExpressionType = 50;
 
 @end
 
-var CPFetchRequestExpressionRequestKey = @"CPRequestExpression",
-    CPFetchRequestExpressionContextKey = @"CPContextExpression",
-    CPFetchRequestExpressionCountOnlyKey = @"CPCountOnly";
+var CPFetchRequestExpressionRequestKey = @"NSFRExpression",
+    CPFetchRequestExpressionContextKey = @"NSMOCExpression",
+    CPFetchRequestExpressionCountOnlyKey = @"NSCountOnlyFlag";
 
 @implementation CPFetchRequestExpression (CPCoding)
 

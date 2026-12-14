@@ -9,6 +9,7 @@
 
 @import "CPUUID.j"
 @import "CPOrderedSet.j"
+@import "CPFetchRequestExpression.j"
 
 /* Reads a compiled model: the keyed archive momc writes (FreeCoreData's
    or Xcode's), as an XML property list.  It is NSKeyedArchiver's, so its
@@ -120,7 +121,8 @@ var renameReferences = function(/* plist */ value)
             NSKeyPathExpression: CDArchivedKeyPathExpression,
             NSFunctionExpression: CDArchivedFunctionExpression,
             NSVariableExpression: CDArchivedVariableExpression,
-            NSAggregateExpression: CDArchivedAggregateExpression
+            NSAggregateExpression: CDArchivedAggregateExpression,
+            NSFetchRequestExpression: CPFetchRequestExpression
         };
 
     for (var name in classes)
@@ -447,6 +449,11 @@ var renameReferences = function(/* plist */ value)
        the evaluated object's own */
     if (operand != nil && [operand expressionType] === CPKeyPathExpressionType)
         return [CPExpression expressionForKeyPath:[operand keyPath] + @"." + keyPath];
+
+    /* or of what a variable or a function answers: a mapping model's
+       $source.text, $manager.sourceContext */
+    if (operand != nil && [operand expressionType] !== CPEvaluatedObjectExpressionType)
+        return [CPExpression expressionForFunction:operand selectorName:@"valueForKeyPath:" arguments:[[CPExpression expressionForConstantValue:keyPath]]];
 
     return [CPExpression expressionForKeyPath:keyPath];
 }

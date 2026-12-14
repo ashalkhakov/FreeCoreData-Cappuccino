@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSManagedObjectModel_CurrentVersionName</key>
+	<string>MappingFixture 2</string>
+	<key>NSManagedObjectModel_VersionChecksums</key>
+	<dict>
+		<key>MappingFixture</key>
+		<string>qN703t+kE/f+iTnjkZ5oBVwpLtkN3JSm4fOzFG4apU8=</string>
+		<key>MappingFixture 2</key>
+		<string>P1FaGvF7mwGYsEvJ2HJ7rVHWM13nKz26kMUZoC8RcQM=</string>
+	</dict>
+	<key>NSManagedObjectModel_VersionHashes</key>
+	<dict>
+		<key>MappingFixture</key>
+		<dict>
+			<key>Note</key>
+			<data>
+			RM/+BIhh3EybKzT8tvOP5FuPnkOeRRT+gIJS0By9SjY=
+			</data>
+			<key>Obsolete</key>
+			<data>
+			tUDdmjfIvmCJh4ejFTTh0k7Ux84iMu2ZEZjJus8B3Uo=
+			</data>
+			<key>Tag</key>
+			<data>
+			AzhTh2tY1eeIt6vQnHMM1kj/llaEdICzkj04cxSsvmY=
+			</data>
+		</dict>
+		<key>MappingFixture 2</key>
+		<dict>
+			<key>Fresh</key>
+			<data>
+			dnSU7fxpeKCRJy+2ZMg+gME5alBKaX6mrTtN1yor/l8=
+			</data>
+			<key>Note</key>
+			<data>
+			gX0yggIW813LseRAK4Y8Pq1nwessTeovEhw2KinWeJA=
+			</data>
+			<key>Tag</key>
+			<data>
+			AzhTh2tY1eeIt6vQnHMM1kj/llaEdICzkj04cxSsvmY=
+			</data>
+		</dict>
+	</dict>
+</dict>
+</plist>

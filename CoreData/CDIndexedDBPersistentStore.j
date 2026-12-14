@@ -258,13 +258,126 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
     var name = [self _databaseNameForURL:url],
         connection = CDIndexedDBConnections.get(name);
 
-    if (connection != nil)
+    if (connection != nil && connection.database != nil)
         connection.database.close();
 
     CDIndexedDBConnections.delete(name);
     indexedDB.deleteDatabase(name);
 
     return YES;
+}
+
+/* --- migration (see CDJSONPersistentStore.j) -------------------------- */
+
+/* A database that was read is emptied, in memory now and in the database
+   after; one that was not is left to -load:, which refuses it. */
++ (void)_emptyStoreAtURL:(CPURL)url options:(CPDictionary)options
+{
+    var connection = (url != nil) ? CDIndexedDBConnections.get([self _databaseNameForURL:url]) : nil;
+
+    if (connection == nil)
+        return;
+
+    connection.header = nil;
+    connection.objects = [];
+
+    if (connection.database == nil)
+        return;
+
+    var transaction = connection.database.transaction([CDIndexedDBObjects, CDIndexedDBInfo], "readwrite");
+
+    transaction.objectStore(CDIndexedDBObjects).clear();
+    transaction.objectStore(CDIndexedDBInfo).clear();
+}
+
+/* An automatic migration has to answer at once, and a second database
+   cannot be opened at once: the migrated store is kept in memory, a
+   connection with no database, until it is put in the store's place. */
++ (CPURL)_migrationDestinationURLForStoreAtURL:(CPURL)url
+{
+    var migratedURL = [super _migrationDestinationURLForStoreAtURL:url];
+
+    CDIndexedDBConnections.set([self _databaseNameForURL:migratedURL], { database: nil, header: nil, objects: [] });
+
+    return migratedURL;
+}
+
+/* The store's database is given the migrated store's records in one
+   transaction, which like a save's is over after this has answered: the
+   class tells of it as a store tells of a save (there is no store yet). */
++ (BOOL)_replaceStoreAtURL:(CPURL)url withMigratedStoreAtURL:(CPURL)migratedURL error:(@ref)error
+{
+    var migratedName = [self _databaseNameForURL:migratedURL],
+        migrated = CDIndexedDBConnections.get(migratedName),
+        connection = CDIndexedDBConnections.get([self _databaseNameForURL:url]),
+        center = [CPNotificationCenter defaultCenter],
+        storeClass = self,
+        transaction = nil;
+
+    CDIndexedDBConnections.delete(migratedName);
+
+    try
+    {
+        if (migrated == nil || migrated.header == nil || connection == nil || connection.database == nil)
+            throw new Error("the migrated store, or the store's database, is gone");
+
+        transaction = connection.database.transaction([CDIndexedDBObjects, CDIndexedDBInfo], "readwrite");
+
+        var objects = transaction.objectStore(CDIndexedDBObjects),
+            records = migrated.objects || [];
+
+        objects.clear();
+
+        for (var index = 0; index < records.length; index++)
+            objects.put(records[index], CDIndexedDBRecordKey(records[index]));
+
+        transaction.objectStore(CDIndexedDBInfo).put(migrated.header, CDIndexedDBHeaderKey);
+    }
+    catch (exception)
+    {
+        if (error)
+            @deref(error) = CDIndexedDBError(CPMigrationError, @"The migrated store could not be put in the store's place", exception);
+
+        return NO;
+    }
+
+    connection.header = migrated.header;
+    connection.objects = migrated.objects || [];
+
+    transaction.oncomplete = function()
+    {
+        [center postNotificationName:CDIndexedDBStoreDidWriteNotification object:storeClass];
+    };
+    transaction.onerror = transaction.onabort = function(event)
+    {
+        if (event && event.preventDefault)
+            event.preventDefault();
+
+        if (transaction.CDReported)
+            return;
+
+        transaction.CDReported = YES;
+        [center postNotificationName:CDIndexedDBStoreDidFailToWriteNotification object:storeClass
+            userInfo:@{ CPUnderlyingErrorKey: CDIndexedDBError(CPMigrationError, @"The migrated store could not be written", transaction.error) }];
+    };
+
+    return YES;
+}
+
+/* The store's objects were read to be migrated and are the database's
+   only now: the connection is let go of, and the store is read again
+   before it is added. */
++ (void)_abandonMigrationOfStoreAtURL:(CPURL)url toURL:(CPURL)migratedURL
+{
+    var name = [self _databaseNameForURL:url],
+        connection = CDIndexedDBConnections.get(name);
+
+    CDIndexedDBConnections.delete([self _databaseNameForURL:migratedURL]);
+
+    if (connection != nil && connection.database != nil)
+        connection.database.close();
+
+    CDIndexedDBConnections.delete(name);
 }
 
 - (id)initWithPersistentStoreCoordinator:(CPPersistentStoreCoordinator)coordinator configurationName:(CPString)configurationName URL:(CPURL)url options:(CPDictionary)options
@@ -493,6 +606,24 @@ var CDIndexedDBReferenceOrder = function(/* id */ reference)
             @deref(error) = CDIndexedDBError(CPPersistentStoreSaveError, @"The store's database is gone", nil);
 
         return NO;
+    }
+
+    /* A migration's destination, kept in memory: all of it, as the JSON
+       store's document. */
+    if (connection.database == nil)
+    {
+        var nodes = [[self cacheNodes] allObjects];
+
+        connection.header = [self _documentHeader];
+        connection.objects = [];
+
+        for (var each = 0; each < nodes.length; each++)
+            connection.objects.push([self _recordOfNode:nodes[each]]);
+
+        _changed.clear();
+        _removed.clear();
+
+        return YES;
     }
 
     /* The records as they are now: the nodes may change again before the

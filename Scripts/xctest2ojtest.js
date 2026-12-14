@@ -138,6 +138,8 @@ function translateAssertions(text)
 const supportDirectory = path.join(__dirname, "..", "Tests"), supportImports = [];
 /* --store=<type>: the store the file's tests are run on, in place of the SQLite store. */
 const storeOption = (process.argv.find(argument => argument.startsWith("--store=")) || "").slice(8);
+/* --xml-store=<type>: a suite FreeCoreData runs on its XML store, on that one. */
+const xmlStoreOption = (process.argv.find(argument => argument.startsWith("--xml-store=")) || "").slice(12);
 const className = path.basename(process.argv[2], ".m").replace(/Tests$/, "Test").replace(/^NS/, "CP");
 
 /* The platform conditionals: this is the port, never Apple. What "#if !defined(__APPLE__)" keeps
@@ -404,7 +406,8 @@ source = outsideStringsAndComments(source, code => code
     /* the stores the port has are named in a list of store types */
     .replace(/,\s*CP(?:SQLite|XML)StoreType\b(?!"\s*:)/g, all => storeOption && /SQLite/.test(all) ? all : "")
     .replace(/(?<!:\s*)\bCP(?:SQLite|XML)StoreType\s*,\s*/g, all => storeOption && /SQLite/.test(all) ? all : "")
-    .replace(/\bCPSQLiteStoreType\b/g, storeOption || "CPSQLiteStoreType"));
+    .replace(/\bCPSQLiteStoreType\b/g, storeOption || "CPSQLiteStoreType")
+    .replace(/\bCPXMLStoreType\b/g, xmlStoreOption || "CPXMLStoreType"));
 
 /* a property's variable has the property's name, and a number is %d */
 synthesizedProperties.forEach(name =>

@@ -75,4 +75,8 @@ there is written by hand, the class of a Category/Extension entity).
 Make them again when momc's output changes: build FreeCoreData and
 `Tools/momc` in the GNUstep container, run the three commands, copy the
 results here. `Tests/Fixtures/MomcFixture.momd` is Xcode's momc's, made
-by `Scripts/momc-for-cappuccino.sh` on macOS.
+by `Scripts/momc-for-cappuccino.sh` on macOS. So is
+`Tests/Fixtures/MappingFixture.momd`, of FreeCoreData's
+`Tests/MappingFixture.xcdatamodeld`; `Tests/Fixtures/MappingFixture.cdm`
+is FreeCoreData's `Tests/MappingFixture.cdm` (Xcode's) after
+`plutil -convert xml1`.
