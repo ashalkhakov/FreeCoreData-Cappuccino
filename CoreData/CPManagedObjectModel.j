@@ -30,6 +30,43 @@ var dataWithContentsOfURL = function(/* CPURL */ url)
     return [CPURLConnection sendSynchronousRequest:[CPURLRequest requestWithURL:url] returningResponse:nil];
 };
 
+/* What a bundle's Info.plist names under a key: an array of resource
+   names, or one name.  A Cappuccino bundle is a URL that knows its
+   Info.plist and cannot be asked what its Resources hold, so its
+   Info.plist names its compiled models and mapping models.  A bundle that
+   was not loaded has its Info.plist read here, at once, as a model is. */
+@implementation CPBundle (CDNamedResources)
+
+- (CPArray)_resourceNamesForInfoDictionaryKey:(CPString)key
+{
+    var names = nil;
+
+    if ([self isLoaded] || [[self infoDictionary] count] > 0)
+        names = [self objectForInfoDictionaryKey:key];
+    else
+    {
+        var location = [[self bundleURL] absoluteString];
+
+        if (![location hasSuffix:@"/"])
+            location += @"/";
+
+        try
+        {
+            names = [[dataWithContentsOfURL([CPURL URLWithString:location + @"Info.plist"]) plistObject] objectForKey:key];
+        }
+        catch (exception)
+        {
+        }
+    }
+
+    if (names == nil)
+        return [];
+
+    return [names isKindOfClass:[CPArray class]] ? names : [names];
+}
+
+@end
+
 /* What -[CPManagedObjectModel copy] archives the model with.  A copy keeps
    exactly the indexes the model has, as Apple's does, so an attribute does
    not archive its indexed flag to it: reading that back makes an index of
@@ -72,35 +109,10 @@ var dataWithContentsOfURL = function(/* CPURL */ url)
 /* The compiled models a bundle has, as resource names ("Notes.momd",
    "Old.mom").  A Cappuccino bundle is a URL that knows its Info.plist and
    cannot be asked what its Resources hold, so its Info.plist names them
-   under CPManagedObjectModels (CDManagedObjectModelsInfoKey).  A bundle
-   that was not loaded has its Info.plist read here, at once, as a model
-   is. */
+   under CPManagedObjectModels (CDManagedObjectModelsInfoKey). */
 + (CPArray)_modelNamesInBundle:(CPBundle)bundle
 {
-    var names = nil;
-
-    if ([bundle isLoaded] || [[bundle infoDictionary] count] > 0)
-        names = [bundle objectForInfoDictionaryKey:CDManagedObjectModelsInfoKey];
-    else
-    {
-        var location = [[bundle bundleURL] absoluteString];
-
-        if (![location hasSuffix:@"/"])
-            location += @"/";
-
-        try
-        {
-            names = [[dataWithContentsOfURL([CPURL URLWithString:location + @"Info.plist"]) plistObject] objectForKey:CDManagedObjectModelsInfoKey];
-        }
-        catch (exception)
-        {
-        }
-    }
-
-    if (names == nil)
-        return [];
-
-    return [names isKindOfClass:[CPArray class]] ? names : [names];
+    return [bundle _resourceNamesForInfoDictionaryKey:CDManagedObjectModelsInfoKey];
 }
 
 + (CPURL)_URLForModelNamed:(CPString)name inBundle:(CPBundle)bundle

@@ -74,8 +74,29 @@ application's `Info.plist` names its compiled models:
 `+[CPManagedObjectModel mergedModelFromBundles:]` reads those (nil: the
 main bundle's), `+mergedModelFromBundles:forStoreMetadata:` finds among
 them and their versions the one a store was made with, and
-`-[CPPersistentContainer initWithName:]` finds the model of its name. A
-model is also read by its URL:
+`-[CPPersistentContainer initWithName:]` finds the model of its name.
+
+A store added with `CPMigratePersistentStoresAutomaticallyOption` (a
+container's are) and written with an older version of the model is
+migrated when it is added: from the version the bundle has for it, or
+failing that from the model the store itself keeps. The mapping model is
+inferred, unless the bundle names one for the two versions, as it names
+its models:
+
+```xml
+<key>CPMappingModels</key>
+<array>
+    <string>OneToTwo.cdm</string>
+</array>
+```
+
+`+[CPMappingModel mappingModelFromBundles:forSourceModel:destinationModel:]`
+finds it by the version hashes of its entity mappings, which have to be
+FreeCoreData's (as its mapc writes them; Xcode's are Apple's and do not
+match). A `.cdm` is the mapping model's keyed archive as an XML property
+list (`plutil -convert xml1`), or a Cappuccino keyed archive.
+
+A model is also read by its URL:
 
 ```objj
 @import <CoreData/CoreData.j>

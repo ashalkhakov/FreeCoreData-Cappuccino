@@ -181,15 +181,13 @@ function CDCoordinatorError(code, description)
         return NO;
     }
 
-    /* FreeCoreData looks through the bundles' models first
-       (+mergedModelFromBundles:forStoreMetadata:); a bundle cannot be
-       listed here.  So it is the model the store itself was written with,
-       which is where Apple looks too (its Z_MODELCACHE): a model built in
-       code, or one whose compiled copy is no longer in any bundle, is
-       otherwise a store nothing can migrate. */
-    var sourceModel = nil;
+    var sourceModel = [CPManagedObjectModel mergedModelFromBundles:nil forStoreMetadata:metadata];
 
-    if ([aClass respondsToSelector:@selector(_cachedModelForPersistentStoreWithURL:options:)])
+    /* Failing that, the model the store itself was written with, which is
+       where Apple looks too (its Z_MODELCACHE): a model built in code, or
+       one whose compiled copy is no longer in any bundle, is otherwise a
+       store nothing can migrate. */
+    if (sourceModel == nil && [aClass respondsToSelector:@selector(_cachedModelForPersistentStoreWithURL:options:)])
         sourceModel = [aClass _cachedModelForPersistentStoreWithURL:storeURL options:options];
 
     if (sourceModel == nil)

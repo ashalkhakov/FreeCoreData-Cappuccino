@@ -31,7 +31,7 @@
 | Batch requests (insert, update, delete) and their results | translated; the context hands them to an incremental store, as FreeCoreData's does, and to `CDIndexedDBPersistentStore`, which does them on its nodes where the SQLite store does them in SQL. The other stores refuse them, as FreeCoreData's do |
 | Persistent history (token, change, transaction, change request, `NSPersistentHistoryTrackingKey`, the remote change notification) | translated; recorded by `CDIndexedDBPersistentStore` and kept in its database |
 | External data (`allowsExternalBinaryDataStorage`, `CDExternalDataStore`) | the attribute's flag is kept and hashed; its data stays with its object: a browser has no files |
-| Mapping model, entity and property mappings, migration policy, migration manager, the fetch request expression, the inferred mapping model, automatic migration when a store is added | translated; a store's model is kept in the store, the one place a migration finds it |
+| Mapping model, entity and property mappings, migration policy, migration manager, the fetch request expression, the inferred mapping model, automatic migration when a store is added | translated; the model a store was written with and a mapping model of one's own are looked for in the bundles (`CPManagedObjectModels`, `CPMappingModels` in the Info.plist), and the store keeps its model for when no bundle has it |
 | SQL backends | not yet |
 
 ## Order of work
@@ -146,9 +146,13 @@
    migrates a store of another model when it is added with
    `CPMigratePersistentStoresAutomaticallyOption` (a description asks
    for it), on both stores that keep data
-   (`Tests/CDStoreMigrationTest.j`). Still owed: a mapping model of
-   one's own found by itself (`+mappingModelFromBundles:...`), property
-   transforms, and mapc's tests, which wait for a mapc.
+   (`Tests/CDStoreMigrationTest.j`): from the model a bundle has for the
+   store's metadata, or the one the store keeps, and with the mapping
+   model a bundle names for the two models
+   (`+mappingModelFromBundles:forSourceModel:destinationModel:`, the
+   Info.plist's `CPMappingModels`) before one is inferred
+   (`Tests/CDModelBundleTest.j`). Still owed: property transforms, and
+   mapc's tests, which wait for a mapc.
 
 ## Roles and objects
 
@@ -252,7 +256,8 @@ each main object as it is translated.
   that is not is refused or migrated (the options it is added with), and
   which store serves an object.
 - **Does** the migration of such a store in place: the model it was
-  written with asked of its class, a mapping model inferred, a
+  written with looked for in the bundles and then asked of its class, a
+  mapping model looked for in the bundles and then inferred, a
   `CPMigrationManager` set to work, and the store's class told to put
   the result in the store's place, or to forget it.
 - **Collaborates with** the stores and their classes, the contexts that
@@ -459,7 +464,9 @@ each main object as it is translated.
   which entity was which (renaming identifiers), which is added, removed,
   copied or transformed, how each property is read from the source, and
   what it will not infer (data moved out of external storage).
-- **Does** read a compiled mapping model, archive itself.
+- **Does** read a compiled mapping model, archive itself, and find
+  among the mapping models the bundles name the one whose entity
+  mappings have the version hashes of two models.
 - **Collaborates with** `CPEntityMapping`, `CPPropertyMapping`, the two
   models, `CDModelUnarchiver`.
 
@@ -607,7 +614,14 @@ each main object as it is translated.
   cannot list its resources, where FreeCoreData asks the bundle for every
   `.mom` and `.momd`. The versions of a `.momd` that
   `+mergedModelFromBundles:forStoreMetadata:` tries are those its
-  `VersionInfo.plist` has hashes of. A bundle that was not loaded has its
+  `VersionInfo.plist` has hashes of. Its compiled mapping models are
+  named the same way, under `CPMappingModels` (`OneToTwo.cdm`), and
+  `+[CPMappingModel mappingModelFromBundles:forSourceModel:destinationModel:]`
+  goes through those where FreeCoreData's goes through every `.cdm`. As
+  there, a mapping model is told by its entity mappings' version hashes,
+  which are FreeCoreData's and not Apple's: one Xcode compiled is not
+  found (it is read and given to a `CPMigrationManager`), one written
+  with the hashes worked out here is. A bundle that was not loaded has its
   Info.plist read with a synchronous request, as a model is. A container
   given a name asks a bundle that names no models for `<name>.momd` and
   `<name>.mom`, and is refused when there is neither, where FreeCoreData's
@@ -675,15 +689,18 @@ each main object as it is translated.
   is made with `+expressionForFetch:context:countOnly:`.
 - A store keeps the model it was written with (the JSON document's and
   the IndexedDB header's `model`, the model's keyed archive), as
-  FreeCoreData's SQLite store does and its XML store does not: it is the
-  only place an automatic migration looks for the model to migrate from,
-  where FreeCoreData looks through the bundles first. A bundle cannot be
-  listed, so `+mergedModelFromBundles:forStoreMetadata:` is not asked and
-  `+[CPMappingModel mappingModelFromBundles:...]` finds none: an
-  automatic migration is an inferred one, and a mapping model of one's
-  own is given to a `CPMigrationManager`. A store written before the
-  model was kept is refused (`CPMigrationMissingSourceModelError`) until
-  it has been opened with its own model and saved.
+  FreeCoreData's SQLite store does and its XML store does not. An
+  automatic migration looks for the model to migrate from in the main
+  bundle first (`+mergedModelFromBundles:forStoreMetadata:`), as
+  FreeCoreData's does, and then asks the store's class for the one it
+  keeps; and for a mapping model in the main bundle before it infers
+  one. Both are found only if the Info.plist names them. A store written
+  before the model was kept, whose model no bundle has, is refused
+  (`CPMigrationMissingSourceModelError`) until it has been opened with
+  its own model and saved.
+- `CPData` is archived here (`CoreData/CoreDataUtilities.j`, by its
+  bytes in base64): Cappuccino's cannot be, and a mapping model's version
+  hashes are data.
 - What FreeCoreData's migration does with the file manager a store's
   class does (`CDJSONPersistentStore.j`): `+_emptyStoreAtURL:options:`
   before a manager writes into a destination,
@@ -760,7 +777,8 @@ which answers nothing for an enumerator that has only `-nextObject`,
 expression (`uppercase:` and the others: its operand is the class
 `CPPredicateUtilities`, which no archiver can encode;
 `CoreData/CPDerivedAttributeDescription.j` has the class archived as an
-empty object that gives way to the class when read), and the runtime's
+empty object that gives way to the class when read), the archiving of
+`CPData` (`CoreData/CoreDataUtilities.j`), and the runtime's
 `method_setImplementation()`, which changes the method's record but not
 the function a message is sent to. The runtime comes from npm, not from
 the fork, so a fix there needs the fork's Objective-J built too.

@@ -35,3 +35,20 @@ function CPInvalidAbstractInvocation(anObject, aSelector)
 /* Foundation's NSObjectInaccessibleException, which Cappuccino's lacks. */
 if (typeof CPObjectInaccessibleException === "undefined")
     CPObjectInaccessibleException = @"CPObjectInaccessibleException";
+
+// CAPPUCCINO: CPData cannot be archived (it has no -encodeWithCoder:), so
+// neither can what holds one: a mapping model's version hashes, a binary
+// attribute's default value.  It is archived by its bytes, in base64.
+@implementation CPData (CDCoding)
+
+- (id)initWithCoder:(CPCoder)coder
+{
+    return [CPData dataWithBase64:[coder decodeObjectForKey:@"CP.base64"] || @""];
+}
+
+- (void)encodeWithCoder:(CPCoder)coder
+{
+    [coder encodeObject:[self base64] forKey:@"CP.base64"];
+}
+
+@end

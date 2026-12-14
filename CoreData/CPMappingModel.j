@@ -19,18 +19,61 @@
 @import "CPAttributeDescription.j"
 @import "CPRelationshipDescription.j"
 
+/* The key of a bundle's Info.plist that names its compiled mapping models:
+   an array of resource names ("OneToTwo.cdm"), or one name - as
+   CPManagedObjectModels names its models. */
+CDMappingModelsInfoKey = @"CPMappingModels";
+
 @implementation CPMappingModel : CPObject
 {
     CPArray _entityMappings;
 }
 
-/* FreeCoreData's goes through every .cdm of the bundles for the one whose
-   entity mappings' version hashes are the two models'.  A bundle cannot be
-   listed here, so none is found: a mapping model of one's own is read
-   (-initWithContentsOfURL:) and given to a CPMigrationManager. */
-// LATER: a mapping model found for two models, once there is a way to say where an application's are.
+/* FreeCoreData's goes through every .cdm of the bundles.  A bundle cannot
+   be listed here, so the mapping models gone through are those its
+   Info.plist names under CPMappingModels (CDMappingModelsInfoKey). */
 + (CPMappingModel)mappingModelFromBundles:(CPArray)bundles forSourceModel:(CPManagedObjectModel)sourceModel destinationModel:(CPManagedObjectModel)destinationModel
 {
+    var sourceHashes = [sourceModel entityVersionHashesByName],
+        destinationHashes = [destinationModel entityVersionHashesByName];
+
+    if (bundles == nil)
+        bundles = [[CPBundle mainBundle]];
+
+    for (var bundleIndex = 0; bundleIndex < [bundles count]; bundleIndex++)
+    {
+        var bundle = bundles[bundleIndex],
+            names = [bundle _resourceNamesForInfoDictionaryKey:CDMappingModelsInfoKey];
+
+        for (var nameIndex = 0; nameIndex < names.length; nameIndex++)
+        {
+            var model = [[CPMappingModel alloc] initWithContentsOfURL:[CPURL URLWithString:[bundle pathForResource:names[nameIndex]]]],
+                matches = (model != nil),
+                mappings = [model entityMappings] || [];
+
+            /* The mapping model matches when every entity mapping's version
+               hashes correspond to the given source and destination models. */
+            for (var index = 0; index < mappings.length; index++)
+            {
+                var mapping = mappings[index],
+                    sourceName = [mapping sourceEntityName],
+                    destinationName = [mapping destinationEntityName];
+
+                if (sourceName != nil && [mapping sourceEntityVersionHash] != nil && ![[mapping sourceEntityVersionHash] isEqual:[sourceHashes objectForKey:sourceName]])
+                    matches = NO;
+
+                if (destinationName != nil && [mapping destinationEntityVersionHash] != nil && ![[mapping destinationEntityVersionHash] isEqual:[destinationHashes objectForKey:destinationName]])
+                    matches = NO;
+
+                if (!matches)
+                    break;
+            }
+
+            if (matches)
+                return model;
+        }
+    }
+
     return nil;
 }
 

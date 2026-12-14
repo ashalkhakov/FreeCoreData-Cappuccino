@@ -50,6 +50,12 @@ var CDTheMainBundle = nil,
    (nil: the key is left out) and the resources copied in. */
 - (CPBundle)bundleNamed:(CPString)name listing:(CPArray)listed holding:(CPArray)sources
 {
+    return [self bundleNamed:name listing:listed mappings:nil holding:sources];
+}
+
+/* And its mapping models named (CPMappingModels). */
+- (CPBundle)bundleNamed:(CPString)name listing:(CPArray)listed mappings:(CPArray)mappings holding:(CPArray)sources
+{
     var fs = [self fs],
         path = directory + @"/" + name,
         plist = @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n<key>CPBundleName</key>\n<string>" + name + @"</string>\n";
@@ -62,6 +68,16 @@ var CDTheMainBundle = nil,
 
         for (var index = 0; index < listed.length; index++)
             plist += @"<string>" + listed[index] + @"</string>\n";
+
+        plist += @"</array>\n";
+    }
+
+    if (mappings != nil)
+    {
+        plist += @"<key>CPMappingModels</key>\n<array>\n";
+
+        for (var index = 0; index < mappings.length; index++)
+            plist += @"<string>" + mappings[index] + @"</string>\n";
 
         plist += @"</array>\n";
     }
@@ -258,6 +274,276 @@ var CDTheMainBundle = nil,
     }
 
     [self assertTrue:raised];
+}
+
+/* --- a bundle's mapping models ------------------------------------------ */
+
+- (CPManagedObjectModel)fixtureVersion:(CPString)version
+{
+    var model = [[CPManagedObjectModel alloc] initWithContentsOfURL:
+        [CPURL URLWithString:@"file://" + encodeURI(process.cwd()) + @"/Tests/Fixtures/MappingFixture.momd/" + encodeURIComponent(version) + @".mom"]];
+
+    [self assertNotNull:model];
+
+    return model;
+}
+
+/* Xcode's mapping model between the two versions, with the version
+   hashes worked out here, as FreeCoreData's mapc writes them: Xcode's own
+   are Apple's hashes, which are not FreeCoreData's.  Written into a
+   bundle's resources as a keyed archive, which a mapping model is read
+   from too. */
+- (void)writeMappingModelNamed:(CPString)name intoBundle:(CPBundle)bundle
+{
+    var mapping = [[CPMappingModel alloc] initWithContentsOfURL:
+            [CPURL URLWithString:@"file://" + encodeURI(process.cwd()) + @"/Tests/Fixtures/MappingFixture.cdm"]],
+        sourceHashes = [[self fixtureVersion:@"MappingFixture"] entityVersionHashesByName],
+        destinationHashes = [[self fixtureVersion:@"MappingFixture 2"] entityVersionHashesByName],
+        entityMappings = [mapping entityMappings];
+
+    [self assertNotNull:mapping];
+
+    for (var index = 0; index < entityMappings.length; index++)
+    {
+        var each = entityMappings[index];
+
+        if ([each sourceEntityName] != nil)
+            [each setSourceEntityVersionHash:[sourceHashes objectForKey:[each sourceEntityName]]];
+
+        if ([each destinationEntityName] != nil)
+            [each setDestinationEntityVersionHash:[destinationHashes objectForKey:[each destinationEntityName]]];
+    }
+
+    [self fs].writeFileSync(directory + @"/" + [[bundle bundlePath] lastPathComponent] + @"/Resources/" + name, [[CPKeyedArchiver archivedDataWithRootObject:mapping] rawString], "utf8");
+}
+
+/* Xcode's two versions and the mapping model between them. */
+- (CPBundle)mappedBundle
+{
+    var bundle = [self bundleNamed:@"Mapped" listing:[@"MappingFixture.momd"] mappings:[@"MappingFixture.cdm"]
+                           holding:[@"Tests/Fixtures/MappingFixture.momd"]];
+
+    [self writeMappingModelNamed:@"MappingFixture.cdm" intoBundle:bundle];
+
+    return bundle;
+}
+
+- (void)testAMappingModelIsFoundForItsTwoModels
+{
+    var v1 = [self fixtureVersion:@"MappingFixture"],
+        v2 = [self fixtureVersion:@"MappingFixture 2"],
+        mapping = [CPMappingModel mappingModelFromBundles:[[self notesBundle], [self mappedBundle]] forSourceModel:v1 destinationModel:v2];
+
+    [self assertNotNull:mapping];
+    [self assertNotNull:[[mapping entityMappingsByName] objectForKey:@"NoteToNote"]];
+    [self assert:3 equals:[[mapping entityMappings] count]];
+}
+
+- (void)testNoMappingModelForOtherModels
+{
+    var v1 = [self fixtureVersion:@"MappingFixture"],
+        v2 = [self fixtureVersion:@"MappingFixture 2"],
+        bundle = [self mappedBundle];
+
+    /* the other way round */
+    [self assertNull:[CPMappingModel mappingModelFromBundles:[bundle] forSourceModel:v2 destinationModel:v1]];
+    [self assertNull:[CPMappingModel mappingModelFromBundles:[bundle] forSourceModel:v1 destinationModel:v1]];
+    [self assertNull:[CPMappingModel mappingModelFromBundles:[bundle] forSourceModel:[self firstVersion] destinationModel:v2]];
+}
+
+/* As in FreeCoreData, where Xcode's mapping model is found on macOS and
+   not on GNUstep: a mapping model is told by its version hashes, and what
+   Xcode compiled has Apple's. */
+- (void)testAMappingModelWithApplesHashesIsNotFound
+{
+    var bundle = [self bundleNamed:@"Apples" listing:nil mappings:[@"MappingFixture.cdm"] holding:[@"Tests/Fixtures/MappingFixture.cdm"]];
+
+    [self assertNotNull:[[CPMappingModel alloc] initWithContentsOfURL:[CPURL URLWithString:[bundle pathForResource:@"MappingFixture.cdm"]]]];
+    [self assertNull:[CPMappingModel mappingModelFromBundles:[bundle]
+                                              forSourceModel:[self fixtureVersion:@"MappingFixture"]
+                                            destinationModel:[self fixtureVersion:@"MappingFixture 2"]]];
+}
+
+- (void)testAMappingModelOneNameNamesIsFound
+{
+    var fs = [self fs],
+        bundle = [self bundleNamed:@"One" listing:nil holding:[]],
+        path = directory + @"/One/Info.plist";
+
+    [self writeMappingModelNamed:@"MappingFixture.cdm" intoBundle:bundle];
+
+    fs.writeFileSync(path, fs.readFileSync(path, "utf8").replace("</dict>", "<key>CPMappingModels</key>\n<string>MappingFixture.cdm</string>\n</dict>"));
+
+    [self assertNotNull:[CPMappingModel mappingModelFromBundles:[bundle]
+                                                 forSourceModel:[self fixtureVersion:@"MappingFixture"]
+                                               destinationModel:[self fixtureVersion:@"MappingFixture 2"]]];
+}
+
+/* A mapping model that is there and not named is not found: nothing lists
+   a bundle.  One named and missing is passed over. */
+- (void)testOnlyTheMappingModelsABundleNamesAreSearched
+{
+    var v1 = [self fixtureVersion:@"MappingFixture"],
+        v2 = [self fixtureVersion:@"MappingFixture 2"],
+        silent = [self bundleNamed:@"Silent" listing:nil holding:[]],
+        holed = [self bundleNamed:@"Holed" listing:nil mappings:[@"Missing.cdm", @"MappingFixture.cdm"] holding:[]];
+
+    [self writeMappingModelNamed:@"MappingFixture.cdm" intoBundle:silent];
+    [self writeMappingModelNamed:@"MappingFixture.cdm" intoBundle:holed];
+
+    [self assertNull:[CPMappingModel mappingModelFromBundles:[silent] forSourceModel:v1 destinationModel:v2]];
+    [self assertNotNull:[CPMappingModel mappingModelFromBundles:[holed] forSourceModel:v1 destinationModel:v2]];
+}
+
+- (void)testTheMainBundleIsSearchedForAMappingModel
+{
+    var v1 = [self fixtureVersion:@"MappingFixture"],
+        v2 = [self fixtureVersion:@"MappingFixture 2"];
+
+    CDTheMainBundle = [self notesBundle];
+    [self assertNull:[CPMappingModel mappingModelFromBundles:nil forSourceModel:v1 destinationModel:v2]];
+
+    CDTheMainBundle = [self mappedBundle];
+    [self assertNotNull:[CPMappingModel mappingModelFromBundles:nil forSourceModel:v1 destinationModel:v2]];
+}
+
+/* --- automatic migration ------------------------------------------------ */
+
+/* A JSON store of the fixture's first version, closed: a note to keep and
+   one to drop, as the mapping model's source expression tells them. */
+- (CPURL)storeOfTheFirstFixtureVersion
+{
+    var url = [CPURL fileURLWithPath:directory + @"/store.json"],
+        coordinator = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self fixtureVersion:@"MappingFixture"]],
+        context = [[CPManagedObjectContext alloc] init],
+        error = nil;
+
+    [self fs].mkdirSync(directory, { recursive: true });
+    [self assertNotNull:[coordinator addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:nil error:@ref(error)] message:[error description]];
+    [context setPersistentStoreCoordinator:coordinator];
+
+    var kept = [CPEntityDescription insertNewObjectForEntityForName:@"Note" inManagedObjectContext:context],
+        dropped = [CPEntityDescription insertNewObjectForEntityForName:@"Note" inManagedObjectContext:context];
+
+    [kept setValue:@"keep me" forKey:@"text"];
+    [kept setValue:@"Ada" forKey:@"author"];
+    [dropped setValue:@"drop him" forKey:@"text"];
+    [dropped setValue:@"Bob" forKey:@"author"];
+
+    [self assertTrue:[context save:@ref(error)] message:[error description]];
+    [self assertTrue:[coordinator removePersistentStore:[coordinator persistentStores][0] error:nil]];
+
+    return url;
+}
+
+/* The notes of the store, opened with the second version and migrated on
+   the way; nil, with the error, when it is refused. */
+- (CPArray)notesOfStoreAtURL:(CPURL)url inferring:(BOOL)inferring error:(@ref)error
+{
+    var coordinator = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[self fixtureVersion:@"MappingFixture 2"]],
+        options = @{ CPMigratePersistentStoresAutomaticallyOption: YES, CPInferMappingModelAutomaticallyOption: inferring },
+        context = [[CPManagedObjectContext alloc] init];
+
+    if ([coordinator addPersistentStoreWithType:CDJSONStoreType configuration:nil URL:url options:options error:error] == nil)
+        return nil;
+
+    [context setPersistentStoreCoordinator:coordinator];
+
+    var request = [CPFetchRequest fetchRequestWithEntityName:@"Note"];
+
+    [request setSortDescriptors:[[CPSortDescriptor sortDescriptorWithKey:@"text" ascending:YES]]];
+
+    return [context executeFetchRequest:request error:nil];
+}
+
+/* The bundle's mapping model is the one a store is migrated with: it
+   takes only the notes to keep and puts the author in the writer, which
+   an inferred one would not. */
+- (void)testAStoreIsMigratedWithTheBundlesMappingModel
+{
+    var url = [self storeOfTheFirstFixtureVersion],
+        error = nil;
+
+    CDTheMainBundle = [self mappedBundle];
+
+    var notes = [self notesOfStoreAtURL:url inferring:NO error:@ref(error)];
+
+    [self assertNotNull:notes message:[error description]];
+    [self assert:1 equals:notes.length];
+    [self assert:@"keep me" equals:[notes[0] valueForKey:@"text"]];
+    [self assert:@"Ada" equals:[notes[0] valueForKey:@"writer"]];
+}
+
+/* And before one is inferred. */
+- (void)testTheBundlesMappingModelComesBeforeAnInferredOne
+{
+    var url = [self storeOfTheFirstFixtureVersion];
+
+    CDTheMainBundle = [self mappedBundle];
+
+    var notes = [self notesOfStoreAtURL:url inferring:YES error:nil];
+
+    [self assert:1 equals:notes.length];
+    [self assert:@"Ada" equals:[notes[0] valueForKey:@"writer"]];
+}
+
+/* Without one in the bundle the mapping model is inferred, which keeps
+   every note and knows nothing of a writer; and is missing when it may
+   not be inferred. */
+- (void)testWithoutABundlesMappingModelOneIsInferred
+{
+    var url = [self storeOfTheFirstFixtureVersion],
+        error = nil;
+
+    CDTheMainBundle = [self bundleNamed:@"Unmapped" listing:[@"MappingFixture.momd"] holding:[@"Tests/Fixtures/MappingFixture.momd"]];
+    [self writeMappingModelNamed:@"MappingFixture.cdm" intoBundle:CDTheMainBundle];
+
+    [self assertNull:[self notesOfStoreAtURL:url inferring:NO error:@ref(error)]];
+    [self assert:CPMigrationMissingMappingModelError equals:[error code]];
+
+    var notes = [self notesOfStoreAtURL:url inferring:YES error:@ref(error)];
+
+    [self assert:2 equals:notes.length];
+    [self assertNull:[notes[0] valueForKey:@"writer"]];
+}
+
+/* The model to migrate from is looked for in the bundle first: a store
+   that does not keep its model is migrated when the bundle has it, and
+   refused when it has not. */
+- (void)testTheSourceModelOfAMigrationIsFoundInTheBundle
+{
+    var url = [self storeOfTheFirstFixtureVersion],
+        fs = [self fs],
+        path = decodeURIComponent([url path]),
+        document = JSON.parse(fs.readFileSync(path, "utf8")),
+        error = nil;
+
+    [self assertTrue:typeof document.model === "string" message:@"the document has the model"];
+    delete document.model;
+    fs.writeFileSync(path, JSON.stringify(document), "utf8");
+
+    CDTheMainBundle = [self notesBundle];
+    [self assertNull:[self notesOfStoreAtURL:url inferring:YES error:@ref(error)]];
+    [self assert:CPMigrationMissingSourceModelError equals:[error code]];
+
+    CDTheMainBundle = [self mappedBundle];
+
+    var notes = [self notesOfStoreAtURL:url inferring:YES error:@ref(error)];
+
+    [self assertNotNull:notes message:[error description]];
+    [self assert:1 equals:notes.length];
+    [self assert:@"Ada" equals:[notes[0] valueForKey:@"writer"]];
+}
+
+/* The model a store keeps is the one it is migrated from when no bundle
+   has it. */
+- (void)testTheModelAStoreKeepsIsUsedWhenNoBundleHasIt
+{
+    var url = [self storeOfTheFirstFixtureVersion];
+
+    CDTheMainBundle = [self notesBundle];
+
+    [self assert:2 equals:[self notesOfStoreAtURL:url inferring:YES error:nil].length];
 }
 
 @end
