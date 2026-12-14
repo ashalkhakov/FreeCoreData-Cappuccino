@@ -28,7 +28,8 @@
 | XML store | `CDJSONPersistentStore` (`CDJSONStoreType`): an atomic store that keeps one JSON document in localStorage, or in a file under Node |
 | SQLite store | `CDIndexedDBPersistentStore` (`CDIndexedDBStoreType`), the store nobody named a type for: an atomic store read whole from the browser's IndexedDB when it is added, and written, what each save changed, after the save |
 | Persistent container, store description | translated; `-[CPPersistentStoreCoordinator addPersistentStoreWithDescription:completionHandler:]` adds a store as FreeCoreData's does, and a store that takes its time when it has answered |
-| SQL backends, migration, persistent history, batch requests, external data | not yet |
+| Mapping model, entity and property mappings, migration policy, migration manager, the fetch request expression, the inferred mapping model, automatic migration when a store is added | translated; a store's model is kept in the store, the one place a migration finds it |
+| SQL backends, persistent history, batch requests, external data | not yet |
 
 ## Order of work
 
@@ -57,8 +58,7 @@
    `Scripts/translate-tests.sh`. An asynchronous fetch
    (`CPAsynchronousFetchRequest`, Apple's own form of a fetch that
    answers later) runs as a block of the context's. Not here yet:
-   migration, persistent history, batch requests, a fetch read in
-   batches.
+   persistent history, batch requests, a fetch read in batches.
 4. **Incremental store** (done): its interface, tested with the
    translation of `MemoryIncrementalStore`, and the coordinator's row
    cache (`CDRowCache`), which keeps the rows of a store that reads many
@@ -89,6 +89,21 @@
    built from the fork at `Cappuccino.pin`, then every test file under
    Node; its steps were first run in a clean clone), and the differences listed below kept
    complete.
+
+8. **Migration** (done): `CPMappingModel`, `CPEntityMapping`,
+   `CPPropertyMapping`, `CPEntityMigrationPolicy`, `CPMigrationManager`
+   and `CPFetchRequestExpression`, with FreeCoreData's
+   `MappingModelTests` and `StoreVersioningTests`
+   (`Tests/MappingModelTest.j`, `Tests/StoreVersioningTest.j`). A
+   mapping model is inferred (lightweight migration), built in code, or
+   read compiled (`.cdm`, as an XML property list:
+   `Tests/Fixtures/MappingFixture.cdm` is Xcode's). The coordinator
+   migrates a store of another model when it is added with
+   `CPMigratePersistentStoresAutomaticallyOption` (a description asks
+   for it), on both stores that keep data
+   (`Tests/CDStoreMigrationTest.j`). Still owed: a mapping model of
+   one's own found by itself (`+mappingModelFromBundles:...`), property
+   transforms, and mapc's tests, which wait for a mapc.
 
 ## Roles and objects
 
@@ -186,9 +201,15 @@ each main object as it is translated.
 
 - **Knows** the model, the stores and the store classes registered by
   type.
-- **Decides** whether a store's model is the coordinator's (there is no
-  migration: a mismatch is an error) and which store serves an object.
-- **Collaborates with** the stores and the contexts that save through it.
+- **Decides** whether a store's model is the coordinator's, whether one
+  that is not is refused or migrated (the options it is added with), and
+  which store serves an object.
+- **Does** the migration of such a store in place: the model it was
+  written with asked of its class, a mapping model inferred, a
+  `CPMigrationManager` set to work, and the store's class told to put
+  the result in the store's place, or to forget it.
+- **Collaborates with** the stores and their classes, the contexts that
+  save through it, `CPMappingModel`, `CPMigrationManager`.
 
 ### CPManagedObject — information holder
 
@@ -257,6 +278,9 @@ each main object as it is translated.
   where the document is kept: local storage under the store's URL, or the
   file of a file URL under Node.
 - **Does** reading it whole when added and writing it whole at a save.
+  Its class answers for a store that is not open: its metadata, the
+  model it was written with, where a migration of it writes, and that
+  put in its place.
 
 ### CDModelUnarchiver — interfacer
 
@@ -268,6 +292,59 @@ each main object as it is translated.
   objects; the model's own classes decode themselves from the keys their
   FreeCoreData classes wrote.
 - **Collaborates with** `CPKeyedUnarchiver`, whose delegate it is.
+
+### CPMappingModel — structurer
+
+- **Knows** its entity mappings, in the order they are migrated, and by
+  name.
+- **Decides** what the mapping between two models is when nobody wrote
+  one (`+inferredMappingModelForSourceModel:destinationModel:error:`):
+  which entity was which (renaming identifiers), which is added, removed,
+  copied or transformed, how each property is read from the source, and
+  what it will not infer (data moved out of external storage).
+- **Does** read a compiled mapping model, archive itself.
+- **Collaborates with** `CPEntityMapping`, `CPPropertyMapping`, the two
+  models, `CDModelUnarchiver`.
+
+### CPEntityMapping, CPPropertyMapping — information holders
+
+- An entity mapping **knows** its name, its kind, the source and
+  destination entities by name and version hash, its attribute and
+  relationship mappings, the expression that says which source objects it
+  takes, the class of its policy, its user info; and **decides** its name
+  when nobody gave it one.
+- A property mapping **knows** the destination property it fills and the
+  expression that gives its value.
+
+### CPFetchRequestExpression — service provider
+
+- **Knows** the expressions that give a fetch request and a context, and
+  whether the count is wanted.
+- **Does** the fetch when it is evaluated: a mapping's source expression.
+
+### CPEntityMigrationPolicy — service provider
+
+- **Decides** how one source object becomes destination objects and how
+  their relationships are filled: by default one object of the mapping's
+  destination entity, each attribute its mapping's expression (or the
+  source's of that name), each relationship what the expression answers
+  or the source's related objects carried over. A subclass named by a
+  mapping decides otherwise.
+- **Collaborates with** the manager, which calls it at each stage and
+  keeps what it associates.
+
+### CPMigrationManager — coordinator
+
+- **Knows** the two models, the mapping model, a coordinator and a
+  context at each end, which destination object was made of which source
+  object under which mapping, its progress, and whether it was cancelled.
+- **Decides** the order of a migration: every mapping's objects made,
+  then every mapping's relationships, validation, the source's metadata
+  and UUID carried over, one save.
+- **Does** the requests and the look-ups a mapping's expressions ask of
+  `$manager`.
+- **Collaborates with** the policies, the two coordinators, the stores'
+  classes (which empty the destination).
 
 ### CPOrderedSet — structurer
 
@@ -359,6 +436,39 @@ each main object as it is translated.
   read yet (`CDModelUnarchiver` knows the forms FreeCoreData's tests and
   fixtures use).
 
+- A store keeps the model it was written with (the JSON document's and
+  the IndexedDB header's `model`, the model's keyed archive), as
+  FreeCoreData's SQLite store does and its XML store does not: it is the
+  only place an automatic migration looks for the model to migrate from,
+  where FreeCoreData looks through the bundles first. A bundle cannot be
+  listed, so `+mergedModelFromBundles:forStoreMetadata:` is not asked and
+  `+[CPMappingModel mappingModelFromBundles:...]` finds none: an
+  automatic migration is an inferred one, and a mapping model of one's
+  own is given to a `CPMigrationManager`. A store written before the
+  model was kept is refused (`CPMigrationMissingSourceModelError`) until
+  it has been opened with its own model and saved.
+- What FreeCoreData's migration does with the file manager a store's
+  class does (`CDJSONPersistentStore.j`): `+_emptyStoreAtURL:options:`
+  before a manager writes into a destination,
+  `+_migrationDestinationURLForStoreAtURL:`,
+  `+_replaceStoreAtURL:withMigratedStoreAtURL:error:` and
+  `+_abandonMigrationOfStoreAtURL:toURL:` for the coordinator. A store
+  class without them is not migrated in place.
+- The IndexedDB store is migrated into memory (a connection with no
+  database) and its database given the result in one transaction, which
+  like a save's ends after the store was added: the class posts the
+  store's two notifications for it. A migration that fails lets go of
+  the database's connection, so the store is read again before it is
+  added. A `CPMigrationManager` used directly on IndexedDB stores wants
+  both databases read first (`+_prepareStoreAtURL:...`).
+- `CPFetchRequestExpression` is the expression itself, which in
+  FreeCoreData is Foundation's: Cappuccino has none, and its predicate
+  format reads no `FETCH(...)`, so one is made with
+  `+expressionForFetch:context:countOnly:` or read from an archive.
+- A compiled mapping model is its keyed archive as an XML property list
+  (`plutil -convert xml1`), as a compiled model is.
+- Persistent history is not carried through a migration: there is none.
+
 ## What is owed by Cappuccino
 
 Fixes to Cappuccino live in a fork, `github.com/ashalkhakov/cappuccino`:
@@ -390,6 +500,9 @@ numeric string comparison, `-[CPURL query]`. The fixes to `CFDictionary`
 under Node, whose runtime package has its own copy of both files.
 
 Not in the fork yet, and worked around here until they are:
+`FETCH(...)` in an expression's format and a fetch expression
+(`CoreData/CPFetchRequestExpression.j`), `-[CPEnumerator allObjects]`,
+which answers nothing for an enumerator that has only `-nextObject`,
 `CPOrderedSet` (`CoreData/CPOrderedSet.j`), `CPProgress`
 (`CoreData/CPProgress.j`, what an asynchronous result has of it), key-value validation
 (`-validateValue:forKey:error:`), and the runtime's
