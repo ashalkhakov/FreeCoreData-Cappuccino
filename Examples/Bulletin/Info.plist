@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Main cib file base name</key>
+	<string>MainMenu.cib</string>
+	<key>CPBundleName</key>
+	<string>Bulletin</string>
+	<key>CPBundleVersion</key>
+	<string>1.0</string>
+	<key>CPManagedObjectModels</key>
+	<array>
+		<string>Bulletin.momd</string>
+	</array>
+	<key>CPHumanReadableCopyright</key>
+	<string>A sample of FreeCoreData for Cappuccino. MIT licence.</string>
+</dict>
+</plist>

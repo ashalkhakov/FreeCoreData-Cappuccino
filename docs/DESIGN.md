@@ -110,7 +110,10 @@
    coordinator's in the page, another tab's (the store's card says how) -
    which is what FreeCoreData's test of two stacks on one file asks for,
    and what `Tests/CDIndexedDBSharedDatabaseTest.j` asks of two stacks in
-   one page.
+   one page. `Examples/Bulletin` is that as an application: two stacks,
+   a board each, a save by one reaching the other through the history,
+   the log in a window of its own; `Examples/Bulletin/check.js` uses it
+   in a Chromium without a window, in two tabs.
 7. **AppKit** (done):
    `CPObjectController` and `CPArrayController` with an entity
    (`CoreData/CPObjectController+CoreData.j`,

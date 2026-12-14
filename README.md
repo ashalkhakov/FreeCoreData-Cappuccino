@@ -17,6 +17,10 @@ is a store over an OData v4 service built on it.
 XIB's window and array controllers, each with its entity, the tables and
 fields bound to them, a compiled model, generated classes, and the notes
 kept in the browser's IndexedDB.
+[Examples/Bulletin](Examples/Bulletin) is the persistent history at work:
+two stacks on one database, a board each, and what is posted on one
+reaching the other - and the same page in another tab - through the
+store's transaction log.
 
 ## How it relates to FreeCoreData
 
