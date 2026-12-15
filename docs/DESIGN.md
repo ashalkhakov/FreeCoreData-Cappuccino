@@ -30,6 +30,8 @@
 | Persistent container, store description | translated; `-[CPPersistentStoreCoordinator addPersistentStoreWithDescription:completionHandler:]` adds a store as FreeCoreData's does, and a store that takes its time when it has answered |
 | Batch requests (insert, update, delete) and their results | translated; the context hands them to an incremental store, as FreeCoreData's does, and to `CDIndexedDBPersistentStore`, which does them on its nodes where the SQLite store does them in SQL. The other stores refuse them, as FreeCoreData's do |
 | Persistent history (token, change, transaction, change request, `NSPersistentHistoryTrackingKey`, the remote change notification) | translated; recorded by `CDIndexedDBPersistentStore` and kept in its database, which the stacks that keep a history share: two coordinators in a page, two tabs of an origin |
+| Composite attributes (`NSCompositeAttributeDescription`), their migration, an index of their elements, distances from a point (`CDDistance`) | translated; every store keeps them, the JSON and IndexedDB stores an element at a time. A predicate, a sort and a distance are answered in memory: there are no columns, no R-tree and no SQL |
+| Arrays of values asked inside by SQL, text ordered by code point, a SUBQUERY over nil (the SQL stores') | nothing to translate: an array is a transformable attribute's value and every predicate is `CPPredicate`'s, in memory. `Tests/CDStoreAnswersTest.j` asks the same of the JSON store; where Cappuccino's Foundation answers otherwise is under "What is owed by Cappuccino" |
 | External data (`allowsExternalBinaryDataStorage`, `CDExternalDataStore`) | the attribute's flag is kept and hashed; its data stays with its object: a browser has no files |
 | Mapping model, entity and property mappings, migration policy, migration manager, the fetch request expression, the inferred mapping model, automatic migration when a store is added | translated; the model a store was written with and a mapping model of one's own are looked for in the bundles (`CPManagedObjectModels`, `CPMappingModels` in the Info.plist), and the store keeps its model for when no bundle has it |
 | SQL backends | not yet |
@@ -174,6 +176,15 @@
    (`Tests/CDModelBundleTest.j`). Still owed: property transforms, and
    mapc's tests, which wait for a mapc.
 
+10. **Composite attributes** (done, FreeCoreData #150-#156):
+    `CPCompositeAttributeDescription` and `CDDistance`, with
+    FreeCoreData's `NSCompositeAttributeTests`
+    (`Tests/CPCompositeAttributeTest.j`, on the JSON store; its tests of
+    SQLite's columns, indexes and R-tree are the file store's, not run),
+    what the JSON and IndexedDB stores keep of one and a compiled
+    model's (`Tests/CDCompositeStoreTest.j`), and what the SQL stores'
+    new tests say of every store (`Tests/CDStoreAnswersTest.j`).
+
 ## Roles and objects
 
 The roles are Wirfs-Brock's: information holder, structurer, service
@@ -234,6 +245,35 @@ each main object as it is translated.
 - **Decide** their version hash; a relationship whether it is to-many; an
   attribute how a transformable value becomes data and back.
 - **Collaborate with** their entity, which they tell of a new name.
+
+### CPCompositeAttributeDescription — information holder
+
+- **Knows** its elements: attribute descriptions, composites among them,
+  which belong to no entity. Its type is `CPCompositeAttributeType`, its
+  value a dictionary of the elements' values by their names, nil when it
+  has none.
+- **Decides** that its default is a dictionary and nothing else, and its
+  version hash, which the elements' hashes are part of.
+- **Collaborates with** its elements; `CPMappingModel`, which maps it an
+  element at a time by key path (`location.latitude`), and
+  `CPEntityMigrationPolicy`, which puts the elements together again;
+  `CPFetchIndexElementDescription`, which refuses it and takes an element
+  of it by key path (`+cd_indexElementWithKeyPath:ofComposite:collationType:`,
+  FreeCoreData's own); a store, which keeps it.
+
+### CDDistance — service provider
+
+- **Knows** the Earth's mean radius and the name of the function an
+  expression has (`cd_distanceToLatitude:longitude:`).
+- **Does** the distance in metres between two points given in degrees
+  (`CDDistanceBetween`, the haversine formula), the expression for the
+  distance of a composite with a latitude and a longitude from a point
+  (`CDDistanceExpression`), and, of a dictionary, its distance to a point
+  (a category of `CPDictionary`, which a predicate or an expression
+  description evaluates).
+- **Collaborates with** `CPExpression`; the context, which sorts a
+  dictionary request by an expression description's name once the rows
+  exist.
 
 ### CPFetchRequest — information holder
 
@@ -428,8 +468,10 @@ each main object as it is translated.
 - **Knows** its document: the store's UUID and metadata, the next
   reference, and every object's values, a relationship by entity and
   reference.
-- **Decides** how a value is written where JSON has no form for it, and
-  where the document is kept: local storage under the store's URL, or the
+- **Decides** how a value is written where JSON has no form for it - a
+  composite attribute's an element at a time, each as an attribute of
+  its type is (`{"$composite": {...}}`), a dictionary with no element's
+  value as no value - and where the document is kept: local storage under the store's URL, or the
   file of a file URL under Node.
 - **Does** reading it whole when added and writing it whole at a save.
   Its class answers for a store that is not open: its metadata, the
@@ -752,6 +794,30 @@ each main object as it is translated.
   read yet (`CDModelUnarchiver` knows the forms FreeCoreData's tests and
   fixtures use).
 
+- A composite attribute is kept by every store, as FreeCoreData's are:
+  the in-memory store keeps the dictionary, and the JSON and IndexedDB
+  stores keep what FreeCoreData's SQLite store keeps in a column an
+  element (`CDJSONPersistentStore.j`): the elements that have a value,
+  each as its type is kept, composites within too. What is no element is
+  not kept, and a dictionary without an element's value reads back as
+  nil. `-attributeValueClassName` is `CPDictionary`. There are no
+  columns, no R-tree and no SQL, so FreeCoreData's tests of those are
+  not run, an index of elements is kept in the model and builds nothing,
+  and a distance (`CDDistance.j`) is always the dictionary's method. Its
+  version hash is FreeCoreData's on GNUstep, byte for byte
+  (`Tests/Fixtures/FCD/CompositeFixture.momd`): an element's hash goes
+  into it as gnustep-base describes data, `<xxxxxxxx xxxxxxxx ...>`.
+- Every store answers a predicate in memory, so one answers as
+  FreeCoreData's atomic stores do where its SQLite store answers as SQL
+  does: `NOT (location.latitude < 47)` holds for an object without a
+  location (nil < 47 is false, not unknown). Text is ordered and
+  compared by `-[CPString compare:]`, which is by UTF-16 code unit: by
+  code point, as FreeCoreData's SQL stores order it, except that a
+  character past the BMP comes before U+E000-U+FFFF - and never as
+  Apple's `-compare:` orders it in memory (é before f).
+- A compiled model's bundle whose `VersionInfo.plist` names no current
+  version (Xcode's momc names none for a model of one version) is read
+  as its first version by name, of those the info has hashes of.
 - `CPFetchedResultsController` has `-stopObserving`, which does what
   FreeCoreData's `-dealloc` does: nothing is deallocated here and the
   notification centre holds its observers, so a controller that has
@@ -872,6 +938,23 @@ set, so objects added through the controller do not reach a to-many
 relationship it is bound to (why Notes fetches a folder's notes with a
 predicate). Not fixed there: `automaticallyRearrangesObjects` is kept
 and not used.
+
+Not in the fork yet, and not worked around: found asking the JSON store
+what FreeCoreData's SQL stores were taught to answer as memory does
+(`Tests/CDStoreAnswersTest.j`, whose `foundation_test…` are these, with
+what Apple's Foundation answers). `ANY`, `ALL` and `NONE` over nil raise
+("The left hand side for an ALL or ANY operator must be either a CPArray
+or a CPSet") where Foundation has ANY false and ALL and NONE true: an
+optional attribute that holds an array cannot be asked inside until its
+objects all have one. `ANY flags == YES` holds for no array of Booleans:
+`CPComparisonPredicate` makes a number of a Boolean it compares, but not
+of a collection's members. A SUBQUERY over nil is an empty array, whose
+`@count` is 0, where Foundation's is nil (`!= 0` holds for it, `== 0`
+does not). A function expression describes its selector unquoted
+(`FUNCTION($source, valueForKey:, "name")`, Foundation's
+`FUNCTION($source, "valueForKey:" , "name")`), which a format does not
+read back. And `-[CPString compare:]` orders by UTF-16 code unit (see
+the differences above).
 
 Not in the fork yet, and worked around here until they are:
 `FETCH(...)` in an expression's format and a fetch expression

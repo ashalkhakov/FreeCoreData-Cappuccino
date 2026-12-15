@@ -147,6 +147,15 @@ var container = [[CPPersistentContainer alloc] initWithName:@"Notes"];   // Note
 }];
 ```
 
+An attribute may be a composite (`CPCompositeAttributeDescription`, Xcode's
+Composite type): its value is a dictionary of its elements' values,
+`location.latitude` is a key path for a predicate and a sort descriptor,
+and every store here keeps it. `CDDistanceExpression(@"location", 46.52,
+6.63)` is the distance in metres of such a point - a composite with a
+latitude and a longitude - from another, to ask in a predicate or to sort
+a dictionary request by; it is worked out in memory, there being no SQL
+to ask.
+
 `-save:` answers when the objects in memory are saved, and what it
 changed is written to the database after it;
 `CDIndexedDBStoreDidFailToWriteNotification` says when that could not be

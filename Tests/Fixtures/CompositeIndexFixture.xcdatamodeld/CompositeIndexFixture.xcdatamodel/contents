@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0">
+  <entity name="Place" representedClassName="NSManagedObject">
+    <attribute name="name" optional="YES" attributeType="String"/>
+    <attribute name="location" optional="YES" attributeType="Composite" composite="Location"/>
+    <fetchIndex name="byPoint">
+      <fetchIndexElement property="location.latitude" type="RTree"/>
+      <fetchIndexElement property="location.longitude" type="RTree"/>
+    </fetchIndex>
+    <fetchIndex name="byLabel">
+      <fetchIndexElement property="location.source.label" type="Binary" order="descending"/>
+    </fetchIndex>
+  </entity>
+  <composite name="Location">
+    <attribute name="latitude" optional="YES" attributeType="Double" defaultValueString="0.0" usesScalarValueType="YES"/>
+    <attribute name="longitude" optional="YES" attributeType="Double" defaultValueString="0.0" usesScalarValueType="YES"/>
+    <attribute name="source" optional="YES" attributeType="Composite" composite="Source"/>
+  </composite>
+  <composite name="Source">
+    <attribute name="label" optional="YES" attributeType="String"/>
+    <attribute name="when" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+  </composite>
+</model>

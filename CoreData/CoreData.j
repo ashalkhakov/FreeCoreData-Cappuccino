@@ -15,6 +15,8 @@
 @import "CoreDataVersioning-Private.j"
 @import "CPPropertyDescription.j"
 @import "CPAttributeDescription.j"
+@import "CDDistance.j"
+@import "CPCompositeAttributeDescription.j"
 @import "CPRelationshipDescription.j"
 @import "CPFetchedPropertyDescription.j"
 @import "CPExpressionDescription.j"

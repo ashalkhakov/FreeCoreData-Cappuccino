@@ -57,6 +57,12 @@ function names(indexes)
     [self assertNoThrow:function() { [[CPFetchIndexElementDescription alloc] initWithProperty:lat collationType:CPFetchIndexElementTypeRTree]; }];
     [self assertNoThrow:function() { [[CPFetchIndexElementDescription alloc] initWithProperty:rank collationType:CPFetchIndexElementTypeRTree]; }];
     [self assertThrows:function() { [[CPFetchIndexElementDescription alloc] initWithProperty:title collationType:CPFetchIndexElementTypeRTree]; }];
+    /* "rtree indexes can only be created for floats or integers < 32 bit" */
+    [self assertNoThrow:function() { [[CPFetchIndexElementDescription alloc] initWithProperty:attribute(@"count", CPInteger32AttributeType)
+                                                               collationType:CPFetchIndexElementTypeRTree]; }];
+    for (var type of CDEach(@[ (CPDoubleAttributeType), (CPInteger64AttributeType), (CPDateAttributeType) ]))
+        [self assertThrows:function() { ([[CPFetchIndexElementDescription alloc] initWithProperty:attribute(@"other", [type unsignedIntegerValue])
+                                                                                 collationType:CPFetchIndexElementTypeRTree]); }] /* named CPInvalidArgumentException */;
     [self assertThrows:function() { [[CPFetchIndexElementDescription alloc] initWithProperty:[[CPAttributeDescription alloc] init]
                                                               collationType:CPFetchIndexElementTypeBinary]; }];
 }

@@ -72,6 +72,12 @@ not compile.
 its `Tests/MomcFixture.xcdatamodeld` and `Tests/CodegenFixture.xcdatamodeld`
 (`momc --xml`, and `momc --codegen --objj` into `Classes`; `CGBBook.j`
 there is written by hand, the class of a Category/Extension entity).
+`CompositeFixture.momd` and `CompositeIndexFixture.momd` there are its
+momc's (`momc --xml`) of `Tests/Fixtures/CompositeFixture.xcdatamodeld`
+and `Tests/Fixtures/CompositeIndexFixture.xcdatamodeld`, which are this
+repository's own (the second has indexes of a composite's elements, which
+only FreeCoreData's momc compiles); `Tests/Fixtures/CompositeFixture.momd`
+is Xcode's momc's of the first.
 Make them again when momc's output changes: build FreeCoreData and
 `Tools/momc` in the GNUstep container, run the three commands, copy the
 results here. `Tests/Fixtures/MomcFixture.momd` is Xcode's momc's, made

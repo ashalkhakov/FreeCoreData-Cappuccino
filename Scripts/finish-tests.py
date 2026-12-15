@@ -267,3 +267,61 @@ function CDTestSourceExpression(entityName, predicateString)
 
 """),
 ])
+
+# Composite attributes.  The helpers that read the SQLite file are C, and
+# the tests that use them are the file store's already; what asks whether a
+# fetch was answered in SQL is asked of no store here, where every fetch is
+# answered in memory.  Cappuccino's format reads no FETCH(...) and no
+# $source.name, so those expressions are built.
+finish("CPCompositeAttributeTest.j", [
+    ("@implementation CPCompositeAttributeTest : OJTestCase", None,
+     """/* Hand-translated: FETCH(FUNCTION($manager,
+   'fetchRequestForSourceEntityNamed:predicateString:', entity, predicate),
+   FUNCTION($manager, 'sourceContext'), NO), built. */
+function CDTestSourceExpression(entityName, predicateString)
+{
+    var manager = [CPExpression expressionForVariable:@"manager"];
+
+    return [CPFetchRequestExpression
+        expressionForFetch:[CPExpression expressionForFunction:manager
+                                                  selectorName:@"fetchRequestForSourceEntityNamed:predicateString:"
+                                                     arguments:[[CPExpression expressionForConstantValue:entityName],
+                                                                [CPExpression expressionForConstantValue:predicateString]]]
+                   context:[CPExpression expressionForFunction:manager selectorName:@"sourceContext" arguments:[]]
+                 countOnly:NO];
+}
+
+@implementation CPCompositeAttributeTest : OJTestCase"""),
+    ("/* The columns of a table of the store, by name: their declared types. */",
+     "- (void)testACompositeIsAnAttributeOfItsOwnType", ""),
+    ("    BOOL flags[2] = { NO, YES };", None, "    var flags = [NO, YES];"),
+    ("""[CPExpression expressionWithFormat:
+                @"FETCH(FUNCTION($manager, 'fetchRequestForSourceEntityNamed:predicateString:', 'Place', 'TRUEPREDICATE'), FUNCTION($manager, 'sourceContext'), NO)"]""", None,
+     "CDTestSourceExpression(@\"Place\", @\"TRUEPREDICATE\")"),
+    ("[CPExpression expressionWithFormat:[@\"$source.\" stringByAppendingString:name]]", None,
+     "[CPExpression expressionForFunction:[CPExpression expressionForVariable:@\"source\"] selectorName:@\"valueForKeyPath:\" arguments:[[CPExpression expressionForConstantValue:name]]]"),
+    ("/* name -> sql of the store's schema objects of a type. */",
+     "- (void)fileStore_testABinaryIndexOfElementsIsOfTheirColumns", ""),
+    ("    var store = [[[context persistentStoreCoordinator] persistentStores] firstObject];\n"
+     "    [self assertTrue:[store _answersFetchRequestInDatabase:request]];\n", None, ""),
+    # Cappuccino's wording of a function expression: the selector unquoted.
+    ('@"FUNCTION($source, \\"valueForKey:\\" , \\"location.latitude\\")"', None,
+     '@"FUNCTION($source, valueForKey:, \\"location.latitude\\")"'),
+    # NOT over a comparison with nil: SQL's unknown stays unknown, and a
+    # predicate asked in memory - every store's here, as FreeCoreData's
+    # atomic stores' - has nil < 47 false and its negation true.
+    ('[self assert:[CPArray arrayWithObject:@"zurich"] equals:[self namesOf:@"Place" matching:@"NOT (location.latitude < 47)" in:reader] message:@"as SQL has it: nil < 47 is unknown, and so is its negation"];', None,
+     '[self assert:[CPArray arrayWithObjects:@"nowhere", @"zurich", nil] equals:[self namesOf:@"Place" matching:@"NOT (location.latitude < 47)" in:reader] message:@"as memory has it: nil < 47 is false, and its negation true"];'),
+])
+
+# Fetch indexes.  FreeCoreData's tests of the indexes its SQLite store
+# creates read the file with sqlite3: there is no SQLite store here.
+finish("FetchIndexTest.j", [
+    ("    // TRANSLATE: dot syntax\n    [self assert:[[entity attributesByName] objectForKey:@\"b\"] equals:[[[[entity indexes] firstObject] elements].firstObject property]];", None,
+     "    [self assert:[[entity attributesByName] objectForKey:@\"b\"] equals:[[[[[entity indexes] firstObject] elements] firstObject] property]];"),
+    ("function element(property, ascending)", "@end\n",
+     """/* FreeCoreData's tests of the indexes its SQLite store creates are not
+   here: there is no SQLite store. */
+
+"""),
+])

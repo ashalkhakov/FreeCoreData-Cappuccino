@@ -1068,7 +1068,17 @@ function CDStoreServesObjectID(store, objectID)
     if ([[request propertiesToGroupBy] count] > 0)
         return YES;
 
-    var properties = [request propertiesToFetch] || [];
+    var properties = [request propertiesToFetch] || [],
+        descriptors = [request sortDescriptors] || [];
+
+    /* A sort by an expression description's name - "the nearest first",
+       by the distance a row carries - is a name on a row, not a key on any
+       object, so it too is taken once the rows exist. */
+    for (var each = 0; each < descriptors.length; each++)
+        for (var index = 0; index < properties.length; index++)
+            if ([properties[index] isKindOfClass:[CPExpressionDescription class]] &&
+                [properties[index] name] === [descriptors[each] key])
+                return YES;
 
     for (var index = 0; index < properties.length; index++)
         if ([properties[index] isKindOfClass:[CPExpressionDescription class]])
@@ -1795,10 +1805,16 @@ function CDStoreServesObjectID(store, objectID)
             if (reshapes && [[fetchRequest sortDescriptors] count] > 0 && rows.length > 0)
             {
                 var descriptors = [fetchRequest sortDescriptors],
+                    fetched = [fetchRequest propertiesToFetch] || [],
+                    names = {},
                     sortable = YES;
 
+                /* A column a row leaves out is nil there, which sorts as nil. */
+                for (index = 0; index < fetched.length; index++)
+                    names[(typeof fetched[index] === "string") ? fetched[index] : [fetched[index] name]] = YES;
+
                 for (index = 0; index < descriptors.length; index++)
-                    if ([rows[0] objectForKey:[descriptors[index] key]] == nil)
+                    if ([rows[0] objectForKey:[descriptors[index] key]] == nil && !names.hasOwnProperty([descriptors[index] key]))
                         sortable = NO;
 
                 if (sortable)

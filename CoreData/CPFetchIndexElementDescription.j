@@ -10,6 +10,7 @@
 @import <Foundation/Foundation.j>
 
 @import "CPAttributeDescription.j"
+@import "CPCompositeAttributeDescription.j"
 @import "CPExpressionDescription.j"
 
 @class CPFetchIndexDescription
@@ -33,8 +34,9 @@ CPFetchIndexElementTypeRTree  = 1;
     CPFetchIndexDescription _indexDescription;
 }
 
-/* Raises for a property with no name, and for an R-tree element on
-   anything but an Integer 16, Integer 32 or Float attribute. */
+/* Raises for a property with no name, for a composite attribute, and for
+   an R-tree element on anything but an Integer 16, Integer 32 or Float
+   attribute - as Apple's does. */
 - (id)initWithProperty:(CPPropertyDescription)property collationType:(int)collationType
 {
     if (!(self = [super init]))
@@ -43,6 +45,12 @@ CPFetchIndexElementTypeRTree  = 1;
     if (![[property name] length])
     {
         [CPException raise:CPInvalidArgumentException format:@"Can't create an index element with an unnamed property"];
+        return nil;
+    }
+
+    if ([property isKindOfClass:[CPAttributeDescription class]] && [property attributeType] === CPCompositeAttributeType)
+    {
+        [CPException raise:CPInvalidArgumentException format:@"Can't create an index element with composite property"];
         return nil;
     }
 
@@ -104,13 +112,30 @@ CPFetchIndexElementTypeRTree  = 1;
 - (CPPropertyDescription)property
 {
     if (_property == nil)
-        _property = [[[_indexDescription entity] propertiesByName] objectForKey:_propertyName];
+    {
+        var properties = [[_indexDescription entity] propertiesByName],
+            dot = (_propertyName != nil) ? _propertyName.indexOf(".") : -1;
+
+        if (dot === -1)
+            _property = [properties objectForKey:_propertyName];
+        else
+        {
+            var composite = [properties objectForKey:_propertyName.substring(0, dot)];
+
+            if ([composite isKindOfClass:[CPCompositeAttributeDescription class]])
+                _property = elementAtKeyPath(composite, _propertyName);
+        }
+    }
 
     return _property;
 }
 
+/* A composite's element answers its key path (see CDCompositeElements). */
 - (CPString)propertyName
 {
+    if (_propertyName != nil && _propertyName.indexOf(".") !== -1)
+        return _propertyName;
+
     var name = [_property name];
 
     return (name != nil) ? name : _propertyName;
@@ -156,6 +181,71 @@ CPFetchIndexElementTypeRTree  = 1;
 }
 
 @end
+
+/* FreeCoreData's own, not Apple's: an element of a composite attribute,
+   indexed, named by its key path ("location.latitude"; the composite's
+   name first, then an element's, nested ones too).  Apple's Core Data
+   refuses a composite in an index, so a model with one is this port's
+   alone (Apple's momc refuses it too).  An R-tree element may be a Double
+   here as well, for a point's coordinates.  propertyName is the key path;
+   property is the element.  Raises for a key path that names no element
+   of the composite, or one that is itself a composite. */
+@implementation CPFetchIndexElementDescription (CDCompositeElements)
+
++ (id)cd_indexElementWithKeyPath:(CPString)keyPath ofComposite:(CPCompositeAttributeDescription)composite collationType:(int)collationType
+{
+    var element = elementAtKeyPath(composite, keyPath);
+
+    if (element == nil)
+        [CPException raise:CPInvalidArgumentException format:@"%@ names no element of the composite %@", keyPath, [composite name]];
+
+    if (collationType == CPFetchIndexElementTypeRTree && !propertyCanBeInAnRTree(element) &&
+        [element attributeType] !== CPDoubleAttributeType)
+        [CPException raise:CPInvalidArgumentException format:@"Invalid collation type (rtree indexes can only be created for numbers)."];
+
+    var result = [[self alloc] init];
+
+    result._property = element;
+    result._propertyName = [keyPath copy];
+    result._collationType = collationType;
+    result._ascending = YES;
+
+    return result;
+}
+
+@end
+
+/* The element a key path names below a composite: "location.latitude"
+   in location, nested composites walked; nil where there is none. */
+function elementAtKeyPath(/* CPCompositeAttributeDescription */ composite, /* CPString */ keyPath)
+{
+    var components = [keyPath componentsSeparatedByString:@"."];
+
+    if (components.length < 2 || components[0] !== [composite name])
+        return nil;
+
+    var found = composite;
+
+    for (var index = 1; index < components.length; index++)
+    {
+        if (![found isKindOfClass:[CPCompositeAttributeDescription class]])
+            return nil;
+
+        var elements = [found elements] || [],
+            next = nil;
+
+        for (var each = 0; each < elements.length; each++)
+            if ([elements[each] name] === components[index])
+                next = elements[each];
+
+        if (next == nil)
+            return nil;
+
+        found = next;
+    }
+
+    return [found isKindOfClass:[CPCompositeAttributeDescription class]] ? nil : found;
+}
 
 /* What an R-tree can index, as Apple's runtime and momc both have it. */
 function propertyCanBeInAnRTree(/* CPPropertyDescription */ property)

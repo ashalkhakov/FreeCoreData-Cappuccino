@@ -17,6 +17,7 @@
 @import "CPManagedObjectModel.j"
 @import "CPEntityDescription.j"
 @import "CPAttributeDescription.j"
+@import "CPCompositeAttributeDescription.j"
 @import "CPRelationshipDescription.j"
 
 /* The key of a bundle's Info.plist that names its compiled mapping models:
@@ -76,6 +77,34 @@ CDMappingModelsInfoKey = @"CPMappingModels";
 
     return nil;
 }
+
+/* The key paths of a composite's elements that are no composites, depth
+   first: "location.latitude", "location.meta.label". */
+var collectLeafKeyPaths = function(/* CPCompositeAttributeDescription */ composite, /* CPString */ prefix, /* Array */ keyPaths)
+{
+    var elements = [composite elements] || [];
+
+    for (var index = 0; index < elements.length; index++)
+    {
+        var keyPath = prefix + @"." + [elements[index] name];
+
+        if ([elements[index] isKindOfClass:[CPCompositeAttributeDescription class]])
+            collectLeafKeyPaths(elements[index], keyPath, keyPaths);
+        else
+            keyPaths.push(keyPath);
+    }
+};
+
+/* Whether keyPath, from the composite's own name, names an element of it
+   that is no composite. */
+var compositeHasLeaf = function(/* CPCompositeAttributeDescription */ composite, /* CPString */ keyPath)
+{
+    var leaves = [];
+
+    collectLeafKeyPaths(composite, [composite name], leaves);
+
+    return leaves.indexOf(keyPath) !== -1;
+};
 
 + (CPMappingModel)inferredMappingModelForSourceModel:(CPManagedObjectModel)sourceModel destinationModel:(CPManagedObjectModel)destinationModel error:(@ref)error
 {
@@ -172,6 +201,48 @@ CDMappingModelsInfoKey = @"CPMappingModels";
                 var read = [CPExpression expressionForFunction:[CPExpression expressionForVariable:@"source"]
                                                   selectorName:@"valueForKey:"
                                                      arguments:[[CPExpression expressionForConstantValue:sourcePropertyName]]];
+
+                /* A composite is mapped as Apple's are, an element at a time
+                   by its key path ("location.latitude"), each read from
+                   the source's composite of that name where it has that
+                   element, and nothing when it has none - nor when one
+                   side is a composite and the other is not, which moves
+                   no value.  CPEntityMigrationPolicy puts the elements
+                   together again. */
+                var sourceIsComposite = [sourceProperty isKindOfClass:[CPCompositeAttributeDescription class]];
+
+                if ([property isKindOfClass:[CPCompositeAttributeDescription class]])
+                {
+                    var leaves = [];
+
+                    collectLeafKeyPaths(property, propertyName, leaves);
+
+                    for (var leaf = 0; leaf < leaves.length; leaf++)
+                    {
+                        var propertyMapping = [[CPPropertyMapping alloc] init],
+                            sourceKeyPath = sourcePropertyName + leaves[leaf].substring(propertyName.length);
+
+                        [propertyMapping setName:leaves[leaf]];
+
+                        if (sourceIsComposite && compositeHasLeaf(sourceProperty, sourceKeyPath))
+                            [propertyMapping setValueExpression:[CPExpression expressionForFunction:[CPExpression expressionForVariable:@"source"]
+                                                                                       selectorName:@"valueForKey:"
+                                                                                          arguments:[[CPExpression expressionForConstantValue:sourceKeyPath]]]];
+
+                        [attributeMappings addObject:propertyMapping];
+                    }
+
+                    continue;
+                }
+
+                if (sourceIsComposite && [property isKindOfClass:[CPAttributeDescription class]])
+                {
+                    var propertyMapping = [[CPPropertyMapping alloc] init];
+
+                    [propertyMapping setName:propertyName];
+                    [attributeMappings addObject:propertyMapping];
+                    continue;
+                }
 
                 if ([property isKindOfClass:[CPAttributeDescription class]])
                 {

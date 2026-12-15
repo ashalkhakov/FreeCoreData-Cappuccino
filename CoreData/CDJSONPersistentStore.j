@@ -12,6 +12,7 @@
 @import "CPAtomicStoreCacheNode.j"
 @import "CPAtomicStore.j"
 @import "CPAttributeDescription.j"
+@import "CPCompositeAttributeDescription.j"
 @import "CPRelationshipDescription.j"
 
 @class CPManagedObject
@@ -30,6 +31,8 @@
 
    A value is JSON's own where JSON has one, and tagged where it has not
    ({"$date": milliseconds}, {"$data": base64}, {"$uuid": ...}, ...); a
+   composite attribute's is {"$composite": {element: value, ...}}, each
+   element kept as an attribute of its type is; a
    to-one is ["Author", "z3"] and a to-many an array of those. */
 CDJSONStoreType = @"JSON";
 
@@ -223,11 +226,37 @@ var decodeValue = function(encoded)
     return nil;
 };
 
-/* A transformable attribute's value is kept as its transformer's data. */
+/* A transformable attribute's value is kept as its transformer's data.
+   A composite's is kept an element at a time, each as its own type is,
+   composites within it too: an element the dictionary leaves out is left
+   out, what is no element of the composite is not kept, and a dictionary
+   with no element's value is no value - as FreeCoreData's SQLite store,
+   which has a column an element, reads a row of NULLs as nil. */
 var encodeAttributeValue = function(/* CPAttributeDescription */ attribute, value)
 {
     if (value == nil || value === [CPNull null])
         return null;
+
+    if ([attribute isKindOfClass:[CPCompositeAttributeDescription class]] && value.isa != nil && [value isKindOfClass:[CPDictionary class]])
+    {
+        var elements = [attribute elements] || [],
+            members = {},
+            any = NO;
+
+        for (var index = 0; index < elements.length; index++)
+        {
+            var name = [elements[index] name],
+                encoded = encodeAttributeValue(elements[index], [value objectForKey:name]);
+
+            if (encoded !== null)
+            {
+                members[name] = encoded;
+                any = YES;
+            }
+        }
+
+        return any ? { "$composite": members } : null;
+    }
 
     if ([attribute attributeType] === CPTransformableAttributeType)
         return { "$transformed": [[attribute _dataFromTransformableValue:value] rawString] };
@@ -237,6 +266,24 @@ var encodeAttributeValue = function(/* CPAttributeDescription */ attribute, valu
 
 var decodeAttributeValue = function(/* CPAttributeDescription */ attribute, encoded)
 {
+    if (encoded !== null && typeof encoded === "object" && "$composite" in encoded)
+    {
+        var elements = [attribute isKindOfClass:[CPCompositeAttributeDescription class]] ? ([attribute elements] || []) : [],
+            members = encoded["$composite"] || {},
+            dictionary = [CPMutableDictionary dictionary];
+
+        for (var index = 0; index < elements.length; index++)
+        {
+            var name = [elements[index] name],
+                value = members.hasOwnProperty(name) ? decodeAttributeValue(elements[index], members[name]) : nil;
+
+            if (value != nil)
+                [dictionary setObject:value forKey:name];
+        }
+
+        return [dictionary count] ? dictionary : nil;
+    }
+
     if (encoded !== null && typeof encoded === "object" && "$transformed" in encoded)
         return [attribute _transformableValueFromData:[CPData dataWithRawString:encoded["$transformed"]]];
 

@@ -104,6 +104,18 @@ var CDTestProcessInfo = nil,
     return [self _files].existsSync(path);
 }
 
+- (CPArray)contentsOfDirectoryAtPath:(CPString)path error:(@ref)error
+{
+    try
+    {
+        return [self _files].readdirSync(path);
+    }
+    catch (exception)
+    {
+        return nil;
+    }
+}
+
 - (BOOL)_writeString:(CPString)string toFile:(CPString)path
 {
     try

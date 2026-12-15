@@ -13,6 +13,7 @@
 @import "CPPropertyMapping.j"
 @import "CPEntityDescription.j"
 @import "CPRelationshipDescription.j"
+@import "CPCompositeAttributeDescription.j"
 
 @class CPManagedObject
 @class CPManagedObjectContext
@@ -42,6 +43,49 @@ CDMigrationObjectsOfCollection = function(value)
     return nil;
 };
 
+/* The key an expression reads from the source as an inferred mapping of a
+   composite's element does - FUNCTION($source, "valueForKey:",
+   "location.latitude") - or nil. */
+var sourceKeyPathOfExpression = function(/* CPExpression */ expression)
+{
+    if (expression == nil || [expression expressionType] !== CPFunctionExpressionType || [expression function] !== @"valueForKey:")
+        return nil;
+
+    var operand = [expression operand],
+        args = [expression arguments];
+
+    if ([operand expressionType] !== CPVariableExpressionType || [operand variable] !== CPMigrationSourceObjectKey ||
+        [args count] !== 1 || [args[0] expressionType] !== CPConstantValueExpressionType)
+        return nil;
+
+    var key = [args[0] constantValue];
+
+    return (typeof key === "string" && key.indexOf(".") !== -1) ? key : nil;
+};
+
+/* Puts value at keyPath ("location.meta.label") in the dictionaries of
+   composites, by the composite's name, making those on the way. */
+var setCompositeValue = function(/* CPMutableDictionary */ composites, /* CPString */ keyPath, value)
+{
+    var keys = [keyPath componentsSeparatedByString:@"."],
+        level = composites;
+
+    for (var index = 0; index + 1 < keys.length; index++)
+    {
+        var next = [level objectForKey:keys[index]];
+
+        if (next == nil)
+        {
+            next = [CPMutableDictionary dictionary];
+            [level setObject:next forKey:keys[index]];
+        }
+
+        level = next;
+    }
+
+    [level setObject:value forKey:keys[keys.length - 1]];
+};
+
 @implementation CPEntityMigrationPolicy : CPObject
 
 - (BOOL)beginEntityMapping:(CPEntityMapping)mapping manager:(CPMigrationManager)manager error:(@ref)error
@@ -51,7 +95,13 @@ CDMigrationObjectsOfCollection = function(value)
 
 - (id)_valueForPropertyMapping:(CPPropertyMapping)propertyMapping sourceInstance:(CPManagedObject)sInstance entityMapping:(CPEntityMapping)mapping manager:(CPMigrationManager)manager
 {
-    var expression = [propertyMapping valueExpression];
+    var expression = [propertyMapping valueExpression],
+        sourceKeyPath = sourceKeyPathOfExpression(expression);
+
+    /* An element of a composite, read from inside the source's: a managed
+       object answers no key path through a composite for its key. */
+    if (sourceKeyPath != nil)
+        return [sInstance valueForKeyPath:sourceKeyPath];
 
     if (expression != nil)
     {
@@ -70,9 +120,15 @@ CDMigrationObjectsOfCollection = function(value)
 
     /* No expression: copy the identically named source property when it
        exists. */
-    var sourceEntity = [sInstance entity];
+    var sourceEntity = [sInstance entity],
+        sourceProperty = [[sourceEntity propertiesByName] objectForKey:[propertyMapping name]],
+        destinationProperty = [[[manager destinationEntityForEntityMapping:mapping] propertiesByName] objectForKey:[propertyMapping name]];
 
-    if ([[sourceEntity propertiesByName] objectForKey:[propertyMapping name]] == nil)
+    if (sourceProperty == nil)
+        return nil;
+
+    /* Nor between a composite and what is not one, which moves no value. */
+    if (!![sourceProperty isKindOfClass:[CPCompositeAttributeDescription class]] !== !![destinationProperty isKindOfClass:[CPCompositeAttributeDescription class]])
         return nil;
 
     return [sInstance valueForKey:[propertyMapping name]];
@@ -86,16 +142,30 @@ CDMigrationObjectsOfCollection = function(value)
         return YES;
 
     var dInstance = [CPEntityDescription insertNewObjectForEntityForName:[destinationEntity name] inManagedObjectContext:[manager destinationContext]],
-        attributeMappings = [mapping attributeMappings];
+        attributeMappings = [mapping attributeMappings],
+        /* A composite's elements, mapped by their key paths, are put
+           together as its dictionary; none with a value leaves it without
+           one. */
+        composites = [CPMutableDictionary dictionary];
 
     for (var index = 0; index < [attributeMappings count]; index++)
     {
         var propertyMapping = attributeMappings[index],
             value = [self _valueForPropertyMapping:propertyMapping sourceInstance:sInstance entityMapping:mapping manager:manager];
 
-        if (value != nil)
+        if (value == nil)
+            continue;
+
+        if ([propertyMapping name].indexOf(".") !== -1)
+            setCompositeValue(composites, [propertyMapping name], value);
+        else
             [dInstance setValue:value forKey:[propertyMapping name]];
     }
+
+    var compositeNames = [composites allKeys];
+
+    for (var index = 0; index < compositeNames.length; index++)
+        [dInstance setValue:[composites objectForKey:compositeNames[index]] forKey:compositeNames[index]];
 
     [manager associateSourceInstance:sInstance withDestinationInstance:dInstance forEntityMapping:mapping];
 

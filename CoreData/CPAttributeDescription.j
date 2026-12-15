@@ -25,6 +25,7 @@ CPUUIDAttributeType          = 1100;
 CPURIAttributeType           = 1200;
 CPTransformableAttributeType = 1800;
 CPObjectIDAttributeType      = 2000;
+CPCompositeAttributeType     = 2100;
 
 /* The attribute's flags, as Apple's models archive them under
    NSFlagsKey. */

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSManagedObjectModel_CurrentVersionName</key>
+    <string>CompositeIndexFixture</string>
+    <key>NSManagedObjectModel_VersionHashes</key>
+    <dict>
+	<key>CompositeIndexFixture</key>
+	<dict>
+	    <key>Place</key>
+	    <data>
+ipfVKo2rX9IBS0iifBMc7g==</data>
+	</dict>
+    </dict>
+</dict>
+</plist>

@@ -310,6 +310,12 @@ var dataWithContentsOfURL = function(/* CPURL */ url)
 
         var currentVersionName = [versionInfo objectForKey:@"NSManagedObjectModel_CurrentVersionName"];
 
+        /* No current version named - Xcode's momc names none for a model
+           of one version: the first of the versions the info has hashes
+           of, where FreeCoreData takes the first .mom the bundle lists. */
+        if (currentVersionName == nil)
+            currentVersionName = [[[[versionInfo objectForKey:@"NSManagedObjectModel_VersionHashes"] allKeys] sortedArrayUsingSelector:@selector(compare:)] firstObject];
+
         /* No version info: there is no listing the bundle for a model. */
         if (currentVersionName == nil)
             return nil;
