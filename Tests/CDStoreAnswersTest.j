@@ -7,7 +7,7 @@
 /* What FreeCoreData's SQL stores were taught to answer as its stores in
    memory do (its Tests/NSSQLitePersistentStoreTests.m: arrays of values
    asked inside, text ordered by code point, a SUBQUERY over no
-   collection), asked of the JSON store, which answers every fetch in
+   collection; and its Backends' tests of counts), asked of the JSON store, which answers every fetch in
    memory.  What a predicate is expected to hold for is what Apple's
    Foundation holds it for (seen on macOS, 2026-12), which FreeCoreData's
    test compares its SQL with.
@@ -54,6 +54,84 @@ function arrayModel()
     [model setEntities:[bag]];
 
     return model;
+}
+
+/* Companies and the people they employ, who have friends: a to-many with
+   its to-one, and a to-many with a to-many. */
+function staffModel()
+{
+    function entity(name)
+    {
+        var made = [[CPEntityDescription alloc] init];
+
+        [made setName:name];
+        [made setManagedObjectClassName:@"CPManagedObject"];
+
+        return made;
+    }
+
+    function attribute(name, type)
+    {
+        var made = [[CPAttributeDescription alloc] init];
+
+        [made setName:name];
+        [made setAttributeType:type];
+        [made setOptional:YES];
+
+        return made;
+    }
+
+    function relationship(name, destination, toMany)
+    {
+        var made = [[CPRelationshipDescription alloc] init];
+
+        [made setName:name];
+        [made setDestinationEntity:destination];
+        [made setOptional:YES];
+        [made setMinCount:0];
+        [made setMaxCount:toMany ? 0 : 1];
+        [made setDeleteRule:CPNullifyDeleteRule];
+
+        return made;
+    }
+
+    var company = entity(@"Company"),
+        person = entity(@"Person"),
+        employees = relationship(@"employees", person, YES),
+        employer = relationship(@"employer", company, NO),
+        friends = relationship(@"friends", person, YES),
+        friendOf = relationship(@"friendOf", person, YES);
+
+    [employees setInverseRelationship:employer];
+    [employer setInverseRelationship:employees];
+    [friends setInverseRelationship:friendOf];
+    [friendOf setInverseRelationship:friends];
+
+    [company setProperties:[attribute(@"name", CPStringAttributeType), employees]];
+    [person setProperties:[attribute(@"name", CPStringAttributeType), attribute(@"age", CPInteger32AttributeType), employer, friends, friendOf]];
+
+    var model = [[CPManagedObjectModel alloc] init];
+
+    [model setEntities:[company, person]];
+
+    return model;
+}
+
+/* count:(employees) or count:(SUBQUERY(employees, $e, ...)), the function
+   over the collection - which is how ODataKit writes an OData any(), all()
+   or $count - compared with a number. */
+function countFunction(collection, format, operator, number)
+{
+    var counted = [CPExpression expressionForKeyPath:collection];
+
+    if (format != nil)
+        counted = [CPExpression expressionForSubquery:counted usingIteratorVariable:@"e" predicate:[CPPredicate predicateWithFormat:format]];
+
+    return [CPComparisonPredicate predicateWithLeftExpression:[CPExpression expressionForFunction:@"count:" arguments:[counted]]
+                                              rightExpression:[CPExpression expressionForConstantValue:number]
+                                                     modifier:CPDirectPredicateModifier
+                                                         type:operator
+                                                      options:0];
 }
 
 @implementation CDStoreAnswersTest : OJTestCase
@@ -397,6 +475,125 @@ function arrayModel()
     [self assertBags:@"empty,one" match:@"SUBQUERY(tags, $t, $t != 'a').@count < 1" arguments:nil inContext:context];
     [self assertBags:@"absent" match:@"SUBQUERY(tags, $t, $t != 'a').@count == nil" arguments:nil inContext:context];
     [self assert:@"" equals:mismatches.join(@"\n")];
+}
+
+/* -- counts ------------------------------------------------------------ */
+
+- (CPManagedObject)insert:(CPString)entityName named:(CPString)name in:(CPManagedObjectContext)context
+{
+    var object = [CPEntityDescription insertNewObjectForEntityForName:entityName inManagedObjectContext:context];
+
+    [object setValue:name forKey:@"name"];
+
+    return object;
+}
+
+- (CPManagedObject)insertPersonNamed:(CPString)name age:(int)age employer:(CPManagedObject)employer in:(CPManagedObjectContext)context
+{
+    var person = [self insert:@"Person" named:name in:context];
+
+    [person setValue:age forKey:@"age"];
+
+    if (employer != nil)
+        [person setValue:employer forKey:@"employer"];
+
+    return person;
+}
+
+- (void)assert:(CPString)entityName matching:(CPPredicate)predicate are:(CPArray)expected inContext:(CPManagedObjectContext)context
+{
+    [self assert:expected equals:[[self fetch:entityName in:context predicate:predicate sortedBy:@"name"] valueForKey:@"name"]
+         message:[predicate predicateFormat]];
+}
+
+/* FreeCoreData's SQL stores' (Backends, testCountFunctionsOfARelationship):
+   the function over a relationship counts as the key path's @count does,
+   a SUBQUERY of it too, with the number on either side. */
+- (void)testCountFunctionsOfARelationship
+{
+    var model = staffModel(),
+        context = [self contextWithModel:model],
+        mixed = [self insert:@"Company" named:@"Mixed" in:context],
+        seniors = [self insert:@"Company" named:@"Seniors" in:context];
+
+    [self insert:@"Company" named:@"Empty" in:context];
+    [self insertPersonNamed:@"Ada" age:36 employer:mixed in:context];
+    [self insertPersonNamed:@"Joan" age:44 employer:mixed in:context];
+    [self insertPersonNamed:@"Grace" age:45 employer:seniors in:context];
+    [self insertPersonNamed:@"alan" age:41 employer:seniors in:context];
+
+    var idle = [self insertPersonNamed:@"Idle" age:30 employer:nil in:context],
+        loner = [self insertPersonNamed:@"Loner" age:50 employer:nil in:context];
+
+    [idle setValue:[CPSet setWithObject:loner] forKey:@"friends"];
+    [self assertTrue:[context save:nil]];
+
+    context = [self contextWithModel:model];
+
+    [self assert:@"Company" matching:countFunction(@"employees", nil, CPEqualToPredicateOperatorType, 0) are:[@"Empty"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", nil, CPGreaterThanPredicateOperatorType, 1) are:[@"Mixed", @"Seniors"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", nil, CPNotEqualToPredicateOperatorType, 2) are:[@"Empty"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", @"$e.age > 40", CPEqualToPredicateOperatorType, 1) are:[@"Mixed"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", @"$e.age > 40", CPGreaterThanOrEqualToPredicateOperatorType, 2) are:[@"Seniors"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", @"$e.age > 40", CPLessThanPredicateOperatorType, 1) are:[@"Empty"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", @"$e.name == 'Ada' OR $e.name BEGINSWITH 'G'", CPLessThanOrEqualToPredicateOperatorType, 0)
+             are:[@"Empty"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", @"$e.name IN {'alan', 'Joan'}", CPEqualToPredicateOperatorType, 1)
+             are:[@"Mixed", @"Seniors"] inContext:context];
+    [self assert:@"Company" matching:countFunction(@"employees", @"$e.age > 100", CPEqualToPredicateOperatorType, 0)
+             are:[@"Empty", @"Mixed", @"Seniors"] inContext:context];
+
+    /* Through a to-many with a to-many, and to the same entity. */
+    [self assert:@"Person" matching:countFunction(@"friends", @"$e.age > 40", CPGreaterThanPredicateOperatorType, 0) are:[@"Idle"] inContext:context];
+    [self assert:@"Person" matching:countFunction(@"friendOf", nil, CPGreaterThanPredicateOperatorType, 0) are:[@"Loner"] inContext:context];
+
+    /* The number on the left. */
+    var counted = countFunction(@"employees", @"$e.age > 40", CPGreaterThanPredicateOperatorType, 1);
+
+    [self assert:@"Company"
+        matching:[CPComparisonPredicate predicateWithLeftExpression:[counted rightExpression] rightExpression:[counted leftExpression]
+                                                           modifier:CPDirectPredicateModifier type:CPLessThanPredicateOperatorType options:0]
+             are:[@"Seniors"] inContext:context];
+}
+
+/* And testCountsAreComparedAsInMemory: a number that is not whole is not
+   cut short, and the count through a to-one that is not set is nil, which
+   no number but != holds for. */
+- (void)testCountsAreComparedAsInMemory
+{
+    var model = staffModel(),
+        context = [self contextWithModel:model],
+        acme = [self insert:@"Company" named:@"Acme" in:context],
+        alone = [self insert:@"Company" named:@"Alone" in:context];
+
+    [self insertPersonNamed:@"Ada" age:36 employer:acme in:context];
+    [self insertPersonNamed:@"Grace" age:45 employer:acme in:context];
+    [self insertPersonNamed:@"Joan" age:44 employer:alone in:context];
+    [self insertPersonNamed:@"Idle" age:30 employer:nil in:context];
+    [self assertTrue:[context save:nil]];
+
+    context = [self contextWithModel:model];
+
+    var expected = [
+            @"Company", @"employees.@count < 1.5", [@"Alone"],
+            @"Company", @"employees.@count == 1.5", [],
+            @"Company", @"employees.@count == 1.0", [@"Alone"],
+            @"Person", @"employer.employees.@count == 2", [@"Ada", @"Grace"],
+            @"Person", @"employer.employees.@count < 2", [@"Joan"],
+            @"Person", @"employer.employees.@count == 0", [],
+            @"Person", @"employer.employees.@count != 2", [@"Idle", @"Joan"],
+            @"Person", @"SUBQUERY(employer.employees, $e, $e.age > 40).@count == 0", []
+        ];
+
+    for (var index = 0; index < expected.length; index += 3)
+        [self assert:expected[index] matching:[CPPredicate predicateWithFormat:expected[index + 1]] are:expected[index + 2] inContext:context];
+
+    /* As ODataKit asks it: of those there are. */
+    var none = countFunction(@"employer.employees", @"$e.age > 44", CPEqualToPredicateOperatorType, 0);
+
+    [self assert:@"Person"
+        matching:[CPCompoundPredicate andPredicateWithSubpredicates:[[CPPredicate predicateWithFormat:@"employer != nil"], none]]
+             are:[@"Joan"] inContext:context];
 }
 
 @end
