@@ -811,10 +811,9 @@ each main object as it is translated.
   FreeCoreData's atomic stores do where its SQLite store answers as SQL
   does: `NOT (location.latitude < 47)` holds for an object without a
   location (nil < 47 is false, not unknown). Text is ordered and
-  compared by `-[CPString compare:]`, which is by UTF-16 code unit: by
-  code point, as FreeCoreData's SQL stores order it, except that a
-  character past the BMP comes before U+E000-U+FFFF - and never as
-  Apple's `-compare:` orders it in memory (é before f).
+  compared by `-[CPString compare:]`, which is by code point, as
+  FreeCoreData's SQL stores order it - and not as Apple's `-compare:`
+  orders it in memory, which decomposes first (é before f).
 - A compiled model's bundle whose `VersionInfo.plist` names no current
   version (Xcode's momc names none for a model of one version) is read
   as its first version by name, of those the info has hashes of.
@@ -939,22 +938,17 @@ relationship it is bound to (why Notes fetches a folder's notes with a
 predicate). Not fixed there: `automaticallyRearrangesObjects` is kept
 and not used.
 
-Not in the fork yet, and not worked around: found asking the JSON store
-what FreeCoreData's SQL stores were taught to answer as memory does
-(`Tests/CDStoreAnswersTest.j`, whose `foundation_test…` are these, with
-what Apple's Foundation answers). `ANY`, `ALL` and `NONE` over nil raise
-("The left hand side for an ALL or ANY operator must be either a CPArray
-or a CPSet") where Foundation has ANY false and ALL and NONE true: an
-optional attribute that holds an array cannot be asked inside until its
-objects all have one. `ANY flags == YES` holds for no array of Booleans:
-`CPComparisonPredicate` makes a number of a Boolean it compares, but not
-of a collection's members. A SUBQUERY over nil is an empty array, whose
-`@count` is 0, where Foundation's is nil (`!= 0` holds for it, `== 0`
-does not). A function expression describes its selector unquoted
-(`FUNCTION($source, valueForKey:, "name")`, Foundation's
-`FUNCTION($source, "valueForKey:" , "name")`), which a format does not
-read back. And `-[CPString compare:]` orders by UTF-16 code unit (see
-the differences above).
+Found asking the JSON store what FreeCoreData's SQL stores were taught
+to answer as memory does (`Tests/CDStoreAnswersTest.j`), and fixed in the
+fork, each as Apple's Foundation answers: `ANY`, `ALL` and `NONE` over
+nil, which raised, are ANY false and ALL and NONE true, so an optional
+attribute that holds an array can be asked inside; `ANY flags == YES`
+compares a collection's Boolean members as it compares a Boolean value;
+a SUBQUERY over nil is nil, not an empty array (`@count != 0` holds for
+it, `== 0` does not); a function expression describes its selector
+quoted (`FUNCTION($source, "valueForKey:" , "name")`), which a format
+reads back; and `-[CPString compare:]` orders a character past the BMP
+by code point, after U+E000-U+FFFF.
 
 Not in the fork yet, and worked around here until they are:
 `FETCH(...)` in an expression's format and a fetch expression

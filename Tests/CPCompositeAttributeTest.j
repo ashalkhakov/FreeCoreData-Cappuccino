@@ -529,7 +529,7 @@ function lausanne(altitude)
     [self assertNotNull:added];
     for (var mapping of CDEach(mappings))
         [expressions setObject:([mapping valueExpression] != nil) ? [[mapping valueExpression] description] : @"nil" forKey:[mapping name]];
-    [self assert:@"FUNCTION($source, valueForKey:, \"location.latitude\")" equals:[expressions objectForKey:@"location.latitude"]];
+    [self assert:@"FUNCTION($source, \"valueForKey:\" , \"location.latitude\")" equals:[expressions objectForKey:@"location.latitude"]];
     [self assert:@"nil" equals:[expressions objectForKey:@"location.altitude"]];
     [self assertNull:[expressions objectForKey:@"location"]];
 

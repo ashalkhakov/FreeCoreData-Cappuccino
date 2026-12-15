@@ -304,9 +304,6 @@ function CDTestSourceExpression(entityName, predicateString)
      "- (void)fileStore_testABinaryIndexOfElementsIsOfTheirColumns", ""),
     ("    var store = [[[context persistentStoreCoordinator] persistentStores] firstObject];\n"
      "    [self assertTrue:[store _answersFetchRequestInDatabase:request]];\n", None, ""),
-    # Cappuccino's wording of a function expression: the selector unquoted.
-    ('@"FUNCTION($source, \\"valueForKey:\\" , \\"location.latitude\\")"', None,
-     '@"FUNCTION($source, valueForKey:, \\"location.latitude\\")"'),
     # NOT over a comparison with nil: SQL's unknown stays unknown, and a
     # predicate asked in memory - every store's here, as FreeCoreData's
     # atomic stores' - has nil < 47 false and its negation true.

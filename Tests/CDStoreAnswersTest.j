@@ -133,9 +133,8 @@ function arrayModel()
 }
 
 /* FreeCoreData's, whole: a character past the BMP is after one before it
-   by code point.  -[CPString compare:] orders by UTF-16 code unit, where
-   its surrogates (U+D83D U+DE00) are before U+FF41. */
-- (void)foundation_testTextPastTheBMPIsOrderedByCodePoint
+   by code point, though its surrogates (U+D83D U+DE00) are before U+FF41. */
+- (void)testTextPastTheBMPIsOrderedByCodePoint
 {
     var reopened = [self contextWithNames:[@"z", @"é", @"f", @"😀", @"ａ", @"e", @"E"]];
 
@@ -321,10 +320,9 @@ function arrayModel()
     [self assert:@"" equals:mismatches.join(@"\n")];
 }
 
-/* And of Booleans.  Cappuccino's CPComparisonPredicate makes a number of
-   a Boolean it compares, but not of the members of a collection it
-   compares under ANY or ALL: none of [YES, NO] is equal to YES. */
-- (void)foundation_testAnyAndAllOverArraysOfBooleans
+/* And of Booleans, a member compared with YES and NO as a Boolean value
+   is. */
+- (void)testAnyAndAllOverArraysOfBooleans
 {
     mismatches = [];
 
@@ -337,10 +335,8 @@ function arrayModel()
 }
 
 /* The same with a bag that has no array: ANY holds for none of nothing,
-   ALL and NONE for all of it.  Cappuccino's CPComparisonPredicate raises
-   instead ("The left hand side for an ALL or ANY operator must be either
-   a CPArray or a CPSet"). */
-- (void)foundation_testAnyAllAndNoneOverNoArray
+   ALL and NONE for all of it. */
+- (void)testAnyAllAndNoneOverNoArray
 {
     mismatches = [];
 
@@ -389,10 +385,8 @@ function arrayModel()
 }
 
 /* A SUBQUERY over no array at all counts nil, as Foundation has it in
-   memory: != 0 holds for it, == 0 and < 1 do not, == nil does.
-   Cappuccino's _CPSubqueryExpression answers an empty array for no
-   collection, which counts 0. */
-- (void)foundation_testASubqueryOverNoArrayCountsNil
+   memory: != 0 holds for it, == 0 and < 1 do not, == nil does. */
+- (void)testASubqueryOverNoArrayCountsNil
 {
     mismatches = [];
 
