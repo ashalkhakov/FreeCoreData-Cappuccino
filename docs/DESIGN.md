@@ -943,7 +943,9 @@ to answer as memory does (`Tests/CDStoreAnswersTest.j`), and fixed in the
 fork, each as Apple's Foundation answers: `ANY`, `ALL` and `NONE` over
 nil, which raised, are ANY false and ALL and NONE true, so an optional
 attribute that holds an array can be asked inside; `ANY flags == YES`
-compares a collection's Boolean members as it compares a Boolean value;
+compares a collection's Boolean members as it compares a Boolean value,
+and so do `IN` and `CONTAINS` (`flag IN {NO, YES}` was never true; found
+by ODataKit-Cappuccino);
 a SUBQUERY over nil is nil, not an empty array (`@count != 0` holds for
 it, `== 0` does not); a function expression describes its selector
 quoted (`FUNCTION($source, "valueForKey:" , "name")`), which a format
