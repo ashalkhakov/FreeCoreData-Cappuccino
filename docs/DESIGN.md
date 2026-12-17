@@ -919,8 +919,10 @@ predicate formats that keep a dotted key path and a collection operator
 whole, MATCHES matching the whole string, `-[CPNumber decimalValue]`,
 numeric string comparison, `-[CPURL query]`, functions that compute with
 a `CPDecimalNumber`'s value, LIKE as NSPredicate reads it, a decimal
-equal to a plain number of its value, sorting that asks a sort
-descriptor to compare, `CPCountedSet` in `Foundation.j`. The fixes to
+equal to a plain number of its value, 0 - 0 among decimals that is 0,
+not a negative zero ordered below 0 (found by ORMKit-Cappuccino),
+sorting that asks a sort descriptor to compare, `CPCountedSet` in
+`Foundation.j`. The fixes to
 `CFDictionary` (the key `__proto__`), `CFData` (empty data) and `CFURL`
 (an `@` in a path) do not reach a test run under Node, whose runtime
 package has its own copy of those files.
