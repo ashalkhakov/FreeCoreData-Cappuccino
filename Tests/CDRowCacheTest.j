@@ -252,6 +252,79 @@
     [self assert:asked equals:[store newValuesCallCount]];
 }
 
+/* Ada and Bob fetched into a context, then renamed by another client,
+   which saves. */
+- (CPArray)peopleRenamedElsewhereAfterFetchingInto:(CPManagedObjectContext)context
+{
+    [self savedPersonNamed:@"Ada"];
+    [self savedPersonNamed:@"Bob"];
+
+    var people = [self peopleIn:context refreshing:NO],
+        elsewhere = [[CPPersistentStoreCoordinator alloc] initWithManagedObjectModel:[coordinator managedObjectModel]],
+        writer = [[CPManagedObjectContext alloc] init],
+        error = nil,
+        theirStore = [elsewhere addPersistentStoreWithType:CDRowCacheTestStoreType configuration:nil URL:[store URL] options:nil error:@ref(error)];
+
+    [self assert:[@"Ada", @"Bob"] equals:[people valueForKey:@"name"]];
+
+    /* Two clients of one database: the rows are the same rows. */
+    [theirStore setRows:[store rows]];
+    [writer setPersistentStoreCoordinator:elsewhere];
+
+    var theirs = [self peopleIn:writer refreshing:NO];
+
+    [theirs[0] setValue:@"Ada L." forKey:@"name"];
+    [theirs[1] setValue:@"Bob M." forKey:@"name"];
+    [self assertTrue:[writer save:@ref(error)] message:[error description]];
+
+    return people;
+}
+
+- (CPArray)peopleIn:(CPManagedObjectContext)context refreshing:(BOOL)refreshing
+{
+    var fetch = [CPFetchRequest fetchRequestWithEntityName:@"Person"];
+
+    [fetch setSortDescriptors:[[CPSortDescriptor sortDescriptorWithKey:@"name" ascending:YES]]];
+    [fetch setShouldRefreshRefetchedObjects:refreshing];
+
+    return [context executeFetchRequest:fetch error:nil];
+}
+
+/* A fetch leaves the objects a context has already registered as they
+   are, even with shouldRefreshRefetchedObjects set: Core Data documents
+   that the flag refreshes them, but macOS's does not (FreeCoreData #158). */
+- (void)testARefetchKeepsTheValuesOfRegisteredObjects
+{
+    var reader = [self context],
+        people = [self peopleRenamedElsewhereAfterFetchingInto:reader];
+
+    [self assert:[@"Ada", @"Bob"] equals:[[self peopleIn:reader refreshing:NO] valueForKey:@"name"]];
+    [self assert:[@"Ada", @"Bob"] equals:[[self peopleIn:reader refreshing:YES] valueForKey:@"name"]];
+    [self assertTrue:[self peopleIn:reader refreshing:YES][0] === people[0]];
+}
+
+/* What does bring them up to date: refreshing each fetched object with
+   its changes merged.  The store's values come in, and what the context
+   changed and has not saved stays. */
+- (void)testRefreshingAFetchedObjectTakesTheStoresValuesAndKeepsUnsavedChanges
+{
+    var reader = [self context],
+        people = [self peopleRenamedElsewhereAfterFetchingInto:reader];
+
+    [people[1] setValue:42 forKey:@"age"];
+
+    var again = [self peopleIn:reader refreshing:NO],
+        asked = [store newValuesCallCount];
+
+    for (var index = 0; index < again.length; index++)
+        [reader refreshObject:again[index] mergeChanges:YES];
+
+    [self assert:[@"Ada L.", @"Bob M."] equals:[people valueForKey:@"name"]];
+    [self assert:asked equals:[store newValuesCallCount] message:@"the rows the fetch read"];
+    [self assert:42 equals:[people[1] valueForKey:@"age"]];
+    [self assert:[@"age"] equals:[[people[1] changedValues] allKeys]];
+}
+
 - (void)testAStoreRemovedTakesItsRowsWithIt
 {
     var written = [self savedPersonNamed:@"Ada"],

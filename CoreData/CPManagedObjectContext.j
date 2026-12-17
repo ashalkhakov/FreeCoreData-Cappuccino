@@ -1871,6 +1871,11 @@ function CDStoreServesObjectID(store, objectID)
         if (found == nil)
             return nil;
 
+        /* The rows read, as with nothing pending: a refresh after this
+           fetch takes them, as on Apple. */
+        if (resultType === CPManagedObjectResultType && [fetchRequest includesPropertyValues])
+            [self _prefetchRowsForObjects:found fromStore:affectedStores[storeIndex]];
+
         for (index = 0; index < found.length; index++)
             if (![seen containsObject:found[index]])
             {
