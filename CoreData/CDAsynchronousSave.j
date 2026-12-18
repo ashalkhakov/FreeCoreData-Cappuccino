@@ -198,6 +198,13 @@
     return _saveInFlight != nil;
 }
 
+/* The keys of object changed since the save now waiting for its store was
+   asked for: their values are not what that save writes. */
+- (CPArray)_keysChangedSinceSaveOfObject:(CPManagedObject)object
+{
+    return (_saveInFlight != nil) ? [_saveInFlight keysChangedSinceOfObject:object] : [];
+}
+
 - (void)_saveWithCompletionHandler:(Function)handler attempt:(int)attempt
 {
     var error = nil,

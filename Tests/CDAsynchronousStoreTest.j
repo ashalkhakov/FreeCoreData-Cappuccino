@@ -573,6 +573,141 @@
     [self assert:0 equals:[store waitingCount] message:@"waiting"];
 }
 
+/* What was saved is known: a store that has to ask for a relationship
+   again after a save (ODataKit's forgets them all, as a save may move
+   members) does not make it read as empty meanwhile (issue #4). */
+- (void)testASavedRelationshipIsAsSavedUntilTheStoreSaysOtherwise
+{
+    [store setForgetsRelationships:YES];
+
+    var manager = [self personNamed:@"Ada"];
+
+    [self saveAndDeliver];
+    [manager valueForKey:@"reports"];
+    [manager valueForKey:@"manager"];
+    [store deliver];
+
+    var report = [self personNamed:@"Grace"],
+        reportsThen = nil,
+        managerThen = nil;
+
+    [report setValue:manager forKey:@"manager"];
+    [context saveWithCompletionHandler:function(error)
+    {
+        reportsThen = [[manager valueForKey:@"reports"] allObjects];
+        managerThen = [report valueForKey:@"manager"];
+    }];
+    [store deliver];
+
+    [self assert:[report] equals:reportsThen message:@"in the completion handler"];
+    [self assertTrue:managerThen === manager message:@"and the to-one"];
+    [self assertFalse:[[report objectID] isTemporaryID]];
+    [self assertFalse:[context hasChanges]];
+    [self assertTrue:[manager _awaitsRelationshipForKey:@"reports"] message:@"the store is asked all the same"];
+
+    /* And what the store says is what stands: another client's too. */
+    var reference = [store referenceObjectForObjectID:[manager objectID]],
+        row = [[store serverRowOfEntityNamed:@"Person" reference:reference] mutableCopy];
+
+    [store serverHas:[CPDictionary dictionaryWithObjectsAndKeys:@"Edsger", @"name", reference, @"manager"] ofEntity:entity reference:@"edsger"];
+    [row setObject:[[row objectForKey:@"reports"] arrayByAddingObject:@"edsger"] forKey:@"reports"];
+    [store serverHas:row ofEntity:entity reference:reference];
+    [store deliver];
+
+    [self assertFalse:[manager _awaitsRelationshipForKey:@"reports"]];
+    [self assert:2 equals:[[manager valueForKey:@"reports"] count]];
+    [self assertTrue:[report valueForKey:@"manager"] === manager];
+    [self assertFalse:[context hasChanges]];
+}
+
+/* The store's answer may not come: what was saved still stands. */
+- (void)testASavedRelationshipStandsWhenItsStoreDoesNotAnswer
+{
+    [store setForgetsRelationships:YES];
+
+    var manager = [self personNamed:@"Ada"],
+        report = [self personNamed:@"Grace"];
+
+    [report setValue:manager forKey:@"manager"];
+    [self saveAndDeliver];
+    [self assert:1 equals:[[manager valueForKey:@"reports"] count]];
+
+    while ([store waitingCount] > 0)
+    {
+        [store setNextError:[CPError errorWithDomain:CPCocoaErrorDomain code:CPPersistentStoreOperationError userInfo:nil]];
+        [store deliver];
+    }
+
+    [self assert:1 equals:[[manager valueForKey:@"reports"] count]];
+}
+
+/* Saved as none: none, and not the members there were. */
+- (void)testASavedRelationshipTakenAwayIsGone
+{
+    [store setForgetsRelationships:YES];
+
+    var manager = [self personNamed:@"Ada"],
+        report = [self personNamed:@"Grace"];
+
+    [report setValue:manager forKey:@"manager"];
+    [self saveAndDeliver];
+    [report setValue:nil forKey:@"manager"];
+    [self saveAndDeliver];
+
+    [self assert:0 equals:[[manager valueForKey:@"reports"] count]];
+    [self assertNull:[report valueForKey:@"manager"]];
+}
+
+/* Taken out before the store has answered: the answer, which has it, does
+   not put it back. */
+- (void)testAMemberTakenOutWhileAToManyIsAskedForAgainStaysOut
+{
+    [store setForgetsRelationships:YES];
+
+    var manager = [self personNamed:@"Ada"],
+        first = [self personNamed:@"Grace"],
+        second = [self personNamed:@"Edsger"];
+
+    [first setValue:manager forKey:@"manager"];
+    [second setValue:manager forKey:@"manager"];
+    [self saveAndDeliver];
+    [first setValue:nil forKey:@"manager"];
+    [self assert:[second] equals:[[manager valueForKey:@"reports"] allObjects]];
+
+    [store deliver];
+    [self assert:[second] equals:[[manager valueForKey:@"reports"] allObjects]];
+    [self assertNull:[first valueForKey:@"manager"]];
+
+    [context rollback];
+    [self assert:2 equals:[[manager valueForKey:@"reports"] count]];
+    [self assertTrue:[first valueForKey:@"manager"] === manager];
+}
+
+/* What was changed since the save was asked for is not what was saved:
+   rolled back, it is not taken for it. */
+- (void)testAMemberAddedWhileASaveWaitedIsNotTakenForASavedOne
+{
+    [store setForgetsRelationships:YES];
+
+    var manager = [self personNamed:@"Ada"],
+        first = [self personNamed:@"Grace"];
+
+    [first setValue:manager forKey:@"manager"];
+    [self save];
+
+    var second = [self personNamed:@"Edsger"];
+
+    [second setValue:manager forKey:@"manager"];
+    [store deliver];
+
+    [self assert:2 equals:[[manager valueForKey:@"reports"] count]];
+    [self assertTrue:[manager isUpdated]];
+    [context rollback];
+    [self assertFalse:[[manager valueForKey:@"reports"] containsObject:second]];
+    [store deliver];
+    [self assert:[first] equals:[[manager valueForKey:@"reports"] allObjects]];
+}
+
 - (void)testMembersAddedWhileAToManyWasNotHereAreAddedToThoseThatCame
 {
     [store serverHas:[CPDictionary dictionaryWithObjectsAndKeys:@"Grace", @"name", @"ada", @"manager"] ofEntity:entity reference:@"grace"];

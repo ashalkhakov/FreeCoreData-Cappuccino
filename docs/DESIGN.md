@@ -712,7 +712,12 @@ each main object as it is translated.
 - A store that takes its time answers nil for a row or a relationship it
   has not read. The object is then a fault that reads as empty, and
   wakes (`-awakeFromFetch`) when the row arrives; its observers are told
-  of every property then, and the context tells of it as refreshed. A
+  of every property then, and the context tells of it as refreshed.
+  After a save, such a store may have to ask for a relationship again
+  (ODataKit's forgets them all, as a save may move members): until it
+  answers, the relationship is as it was saved, not empty, and what the
+  store answers stands from then on. Members added to a to-many or taken
+  out of it meanwhile stay added and taken out. A
   to-many not yet here is empty, so a delete rule applies to the members
   that have arrived. A child context reads through its parent and is not
   told when the parent's row arrives. `-save:`, `-executeFetchRequest:`

@@ -19,6 +19,7 @@ CDDelayedStoreType = @"CDDelayedStore";
     CDValueMap _assigned;        /* temporary ID -> the permanent ID its row was written with */
     BOOL       _preparedSave;
     CPError    nextError @accessors;
+    BOOL       forgetsRelationships @accessors;   /* at a save, as ODataKit's store does */
     int        preparedFetchCount @accessors;
     int        preparedRowCount @accessors;
     int        preparedRelationshipCount @accessors;
@@ -236,13 +237,19 @@ CDDelayedStoreType = @"CDDelayedStore";
         if (error != nil)
             return handler(error);
 
+        if (forgetsRelationships)
+            for (var key in _known)
+                if (key.split("/").length === 3)
+                    delete _known[key];
+
         for (var each = 0; each < writes.length; each += 4)
         {
             [[self tableForEntityName:writes[each]] setObject:writes[each + 2] forKey:writes[each + 1]];
             _known[writes[each] + "/" + writes[each + 1]] = true;
 
-            /* What it wrote, it has. */
-            for (var name = 0; name < writes[each + 3].length; name++)
+            /* What it wrote, it has - unless relationships are to be asked
+               for again. */
+            for (var name = 0; !forgetsRelationships && name < writes[each + 3].length; name++)
                 _known[writes[each] + "/" + writes[each + 1] + "/" + writes[each + 3][name]] = true;
         }
 
@@ -427,7 +434,25 @@ CDDelayedStoreType = @"CDDelayedStore";
     if (![self _knows:objectID])
         return nil;
 
-    return [super newValuesForObjectWithID:objectID withContext:context error:error];
+    var node = [super newValuesForObjectWithID:objectID withContext:context error:error];
+
+    if (!forgetsRelationships)
+        return node;
+
+    /* A row that does not say its to-ones, as a service's need not. */
+    var attributes = [[objectID entity] attributesByName],
+        names = [attributes allKeys],
+        values = [CPMutableDictionary dictionary];
+
+    for (var index = 0; index < names.length; index++)
+    {
+        var value = [node valueForPropertyDescription:[attributes objectForKey:names[index]]];
+
+        if (value != nil)
+            [values setObject:value forKey:names[index]];
+    }
+
+    return [[CPIncrementalStoreNode alloc] initWithObjectID:objectID withValues:values version:[node version]];
 }
 
 - (id)newValueForRelationship:(CPRelationshipDescription)relationship forObjectWithID:(CPManagedObjectID)objectID withContext:(CPManagedObjectContext)context error:(@ref)error
@@ -436,7 +461,7 @@ CDDelayedStoreType = @"CDDelayedStore";
         return nil;
 
     /* A to-one comes with its row; a to-many is asked for. */
-    if ([relationship isToMany] && !_known[[self _keyOfObjectID:objectID] + "/" + [relationship name]])
+    if (([relationship isToMany] || forgetsRelationships) && !_known[[self _keyOfObjectID:objectID] + "/" + [relationship name]])
         return nil;
 
     return [super newValueForRelationship:relationship forObjectWithID:objectID withContext:context error:error];

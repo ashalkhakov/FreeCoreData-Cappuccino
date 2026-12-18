@@ -348,6 +348,9 @@ function _valueIsEmpty(property, value)
     BOOL                   _awaitsRow;
     BOOL                   _arriving;
     JSObject               _awaitedRelationships;
+    /* And what its relationships were saved as, by ID, until the store
+       has been asked for them again and has answered. */
+    JSObject               _savedRelationships;
 }
 
 /* A modelled property is read and written through the model, never
@@ -688,8 +691,8 @@ function _valueIsEmpty(property, value)
 
                     value = [store newValueForRelationship:property forObjectWithID:[self objectID] withContext:_context error:@ref(relationshipError)];
 
-                    if (value == nil)
-                        [self _awaitRelationship:property fromStore:store];   /* port only */
+                    if (value == nil && [self _awaitRelationship:property fromStore:store])
+                        value = [self _savedValueOfRelationship:property];   /* port only */
                 }
 
                 if (value != nil && value !== [CPNull null])
@@ -1062,6 +1065,7 @@ function _valueIsEmpty(property, value)
 - (void)_invalidateCommittedValues
 {
     _committedValues = nil;
+    _savedRelationships = nil;
     /* Whatever is read next is the row as it then stands. */
     _storeVersion = 0;
 }
@@ -1117,8 +1121,11 @@ function _valueIsEmpty(property, value)
         [transients setObject:value forKey:name];
     }
 
+    var savedRelationships = [self _relationshipsAsSaved];
+
     [self _discardChangedValues];
     [self _invalidateCommittedValues];
+    _savedRelationships = savedRelationships;
 
     if (row != nil)
     {
@@ -1602,9 +1609,19 @@ function _valueIsEmpty(property, value)
         value = [store newValueForRelationship:[fault relationship] forObjectWithID:[self objectID] withContext:_context error:@ref(relationshipError)],
         committed = _committedValues;
 
-    /* Port only: not here yet, and empty until it is. */
+    /* Port only: not here yet, and empty until it is - or, after a save,
+       as it was saved. */
     if (value == nil && [self _awaitRelationship:[fault relationship] fromStore:store])
     {
+        var savedValue = [self _savedValueOfRelationship:[fault relationship]];
+
+        if (savedValue != nil)
+        {
+            [committed setObject:savedValue forKey:key];
+
+            return savedValue;
+        }
+
         if (![[fault relationship] isToMany])
         {
             [committed removeObjectForKey:key];
@@ -1668,6 +1685,47 @@ function _valueIsEmpty(property, value)
     return NO;
 }
 
+/* Port only.  The relationships of an object just saved, by name, as they
+   were saved: those set or read, of a store that takes its time, which
+   may have to ask for them again.  One changed since the save was asked
+   for is not among them: its value is not what was saved, and is the
+   object's pending one again when the save ends. */
+- (JSObject)_relationshipsAsSaved
+{
+    if (![[[self objectID] persistentStore] respondsToSelector:@selector(prepareValueForRelationship:forObjectWithID:withContext:completionHandler:)])
+        return nil;
+
+    var relationships = [[[self entity] relationshipsByName] allValues],
+        changedSince = [_context _keysChangedSinceSaveOfObject:self],
+        result = {};
+
+    for (var index = 0; index < relationships.length; index++)
+    {
+        var name = [relationships[index] name],
+            value = [_changedValues objectForKey:name];
+
+        if (value == nil)
+            value = [_committedValues objectForKey:name];
+
+        if (value == nil || value === [CPNull null] || [value isKindOfClass:[CDRelationshipFault class]] ||
+            [relationships[index] isTransient] || changedSince.indexOf(name) !== -1)
+            continue;
+
+        result[name] = value;
+    }
+
+    return result;
+}
+
+/* Port only.  What the last save left the relationship as, while the
+   store is asked for it again; nil when that is not known. */
+- (id)_savedValueOfRelationship:(CPRelationshipDescription)relationship
+{
+    var value = (_savedRelationships != nil) ? _savedRelationships[[relationship name]] : nil;
+
+    return (value !== undefined) ? value : nil;
+}
+
 /* Port only.  Whether the object's row - its attributes and its
    to-ones - has been asked of a store that takes its time and is not
    here yet: the object reads as empty until it is. */
@@ -1729,7 +1787,8 @@ function _valueIsEmpty(property, value)
 }
 
 /* The same of a relationship.  Members added to a to-many while it was
-   not here are added to those that came. */
+   not here are added to those that came, and those taken out of it - as
+   it was saved, after a save - are taken out of them. */
 - (void)_relationshipDidArrive:(CPRelationshipDescription)relationship error:(CPError)error
 {
     var key = [relationship name];
@@ -1738,6 +1797,9 @@ function _valueIsEmpty(property, value)
         return;
 
     delete _awaitedRelationships[key];
+
+    if (_savedRelationships != nil)
+        delete _savedRelationships[key];
 
     if (error != nil || _committedValues == nil || _awaitsRow)
         return;
@@ -1759,7 +1821,8 @@ function _valueIsEmpty(property, value)
 - (void)_takeArrivedRelationship:(CPRelationshipDescription)relationship
 {
     var key = [relationship name],
-        pending = [_changedValues objectForKey:key];
+        pending = [_changedValues objectForKey:key],
+        before = [_committedValues objectForKey:key];
 
     if ([relationship isToMany])
     {
@@ -1767,15 +1830,38 @@ function _valueIsEmpty(property, value)
 
         if (pending != nil && pending !== [CPNull null])
         {
-            var added = CDMembers(pending),
+            /* Told apart by their keys: a search of an array for each is
+               slow for a long to-many. */
+            var keysOf = function(members)
+            {
+                return new Set(members.map(CDValueMapKey));
+            };
+
+            var wanted = CDMembers(pending),
+                known = (before == nil || [before isKindOfClass:[CDRelationshipFault class]]) ? [] : CDMembers(before),
                 arrived = CDMembers([self _resolveRelationshipFault:[_committedValues objectForKey:key] forKey:key]),
-                merged = [relationship isOrdered] ? [CPMutableArray arrayWithArray:arrived] : [CPMutableSet setWithArray:arrived];
+                wantedKeys = keysOf(wanted),
+                knownKeys = keysOf(known),
+                arrivedKeys = keysOf(arrived),
+                merged = [];
 
-            for (var index = 0; index < added.length; index++)
-                if (![merged containsObject:added[index]])
-                    [merged addObject:added[index]];
+            for (var index = 0; index < arrived.length; index++)
+            {
+                var memberKey = CDValueMapKey(arrived[index]);
 
-            [_changedValues setObject:merged forKey:key];
+                if (wantedKeys.has(memberKey) || !knownKeys.has(memberKey))
+                    merged.push(arrived[index]);
+            }
+
+            for (var index = 0; index < wanted.length; index++)
+            {
+                var memberKey = CDValueMapKey(wanted[index]);
+
+                if (!knownKeys.has(memberKey) && !arrivedKeys.has(memberKey))
+                    merged.push(wanted[index]);
+            }
+
+            [_changedValues setObject:[relationship isOrdered] ? merged : [CPMutableSet setWithArray:merged] forKey:key];
         }
     }
     else
