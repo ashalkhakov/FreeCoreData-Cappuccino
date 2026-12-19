@@ -33,7 +33,7 @@ framework (productName, function(frameworkTask)
 
     frameworkTask.setProductName(productName);
     frameworkTask.setIdentifier("org.freecoredata.CoreData");
-    frameworkTask.setVersion("0.1.3");
+    frameworkTask.setVersion("0.1.4");
     frameworkTask.setSummary("FreeCoreData for Cappuccino: Core Data in Objective-J");
 
     frameworkTask.setSources(new FileList("CoreData/*.j"));
