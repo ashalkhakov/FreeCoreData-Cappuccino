@@ -85,9 +85,11 @@ var renameReferences = function(/* plist */ value)
     return root;
 }
 
-+ (void)_registerArchivedClassesWith:(CPKeyedUnarchiver)unarchiver
+/* Foundation's archived classes, by their names, each read as the form of
+   its own that answers the Cappuccino object. */
++ (Object)_archivedClasses
 {
-    var classes = {
+    return {
             NSArray: CDArchivedArray, NSMutableArray: CDArchivedArray,
             NSDictionary: CDArchivedDictionary, NSMutableDictionary: CDArchivedDictionary,
             NSSet: CDArchivedSet, NSMutableSet: CDArchivedSet,
@@ -124,16 +126,29 @@ var renameReferences = function(/* plist */ value)
             NSAggregateExpression: CDArchivedAggregateExpression,
             NSFetchRequestExpression: CPFetchRequestExpression
         };
+}
+
++ (void)_registerArchivedClassesWith:(CPKeyedUnarchiver)unarchiver
+{
+    var classes = [self _archivedClasses];
 
     for (var name in classes)
         if (classes.hasOwnProperty(name))
             [unarchiver setClass:classes[name] forClassName:name];
 }
 
-/* A class of the model's is Cappuccino's of the same name: CP for NS. */
+/* A class archived under a name of its own (Apple's
+   NSDecimalNumberPlaceholder) is read as the first of its superclasses that
+   has an archived form; else a class of the model's is Cappuccino's of the
+   same name: CP for NS. */
 - (Class)unarchiver:(CPKeyedUnarchiver)unarchiver cannotDecodeObjectOfClassName:(CPString)name originalClasses:(CPArray)classNames
 {
-    var names = [name].concat(classNames || []);
+    var names = [name].concat(classNames || []),
+        archived = [[self class] _archivedClasses];
+
+    for (var index = 0; index < names.length; index++)
+        if (archived.hasOwnProperty(names[index]))
+            return archived[names[index]];
 
     for (var index = 0; index < names.length; index++)
     {
