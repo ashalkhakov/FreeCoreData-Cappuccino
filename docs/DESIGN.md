@@ -482,8 +482,10 @@ each main object as it is translated.
 
 - **Knows** how `NSKeyedArchiver` wrote Foundation's objects (arrays,
   dictionaries, sets, dates, URLs, UUIDs, decimal numbers, sort
-  descriptors, predicates and expressions) and which Cappuccino class
-  stands for a class of the model's.
+  descriptors, predicates and expressions), also under a class name of
+  macOS's own whose superclass is one of them (`NSDecimalNumberPlaceholder`,
+  `Tests/CDArchivedDecimalNumberTest.j`), and which Cappuccino class stands
+  for a class of the model's.
 - **Does** the reading of a compiled model's archive into Cappuccino's
   objects; the model's own classes decode themselves from the keys their
   FreeCoreData classes wrote.
